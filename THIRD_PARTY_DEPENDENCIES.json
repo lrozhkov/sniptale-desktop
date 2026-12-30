@@ -12,19 +12,22 @@
     "includeTransitive": true
   },
   "inputDigests": {
-    "ui/package.json": "5f715bf479eb56b53a058c5b045d4ca27e6eb8a7d563cf98b65a346a30663af1",
-    "ui/package-lock.json": "3c1663a405b65f89f414b46930eebfdc65acba79501cc2d04995dfa4fbd92792",
+    "tooling/release/legal/compositor/@noble__hashes-2.4.0.txt": "4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec",
+    "tooling/release/legal/compositor/mediabunny-1.61.6.txt": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+    "tooling/release/legal/compositor/zod-4.6.7.txt": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
+    "ui/package.json": "8316bf9c40d2c0793633c7ab5069636d77aa67f6dd5afd7c2e0ef25376e9d539",
+    "ui/package-lock.json": "f27d4c0eec6b922ea6e7e44abf155296b5730acd9581bbd6bd71563620d5ca75",
     "ui/src/styles/fonts/golos-ui/golos-ui-vf.woff2": "ec7584959184bcbd5b6cf65c5aacc2ad3ca3afc42ec3b0976f0260c33d1900a1",
     "ui/src/styles/fonts/golos-ui/LICENSE.txt": "c8e985ff79ce19d0c8029ef5d772c18044cdcafb5294e629722c979d169820a9",
     "tooling/qa/fixtures/licenses/apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-    "Cargo.toml": "ebde8dc552f4bfbc042c74ddd31de1eae71062c8f7ddd3a199617c62af351c91",
-    "Cargo.lock": "965d0f2ec38de87eb347617354a767ddda90e3da27f84ea06d0f00f370a9d54d",
-    "deny.toml": "39b9c22b518d0a5cdf81c2612fb88f617495a3c8725918c0ff7edca7262d57cc",
+    "Cargo.toml": "1f55c0adbcf143d14391a47c961ff5d61edf834fe6b75f37e8eb0adf8e7f6dd1",
+    "Cargo.lock": "de740dc67dfa943bb26ab64f69a68b9f0c3d23735bb8c467bbb9577b4f8ef7f9",
+    "deny.toml": "e5a7956f30869f5f41ecb2c5e844abe2dcb403ec52dcbdcdb0f76b0dea1f6ffc",
     "tooling/configs/qa/about.toml": "3e70c59dd1f93d559ff58c9e506c99a2884b9c15f0e3dbfa39f26fb30050645a",
-    "tooling/configs/qa/open-source.json": "76c0e45aacfbe39801ddb7c7ba2fcfd5b73d01f36b6ef89f09df0f91b18a83a3",
-    "tooling/configs/qa/tool-versions.json": "f163de02c646f4cd9bc3f0a9608efc4e73dd2b41e75c2b44b82bf621e7228308",
-    "tooling/release/legal/third-party-notices.hbs": "198fac480ecb996e57249d7939e751ac21533f8794e035b777484bc4fbe3f813",
-    "tooling/release/legal/generate_dependency_licenses.py": "63407d7070c1ddea92199574824852f9fba68edc30160e042fe20c697e2d8d75",
+    "tooling/configs/qa/open-source.json": "2c23a1bf56b933f4a5e121cfdedc383912638a6ae32efccdc01ff0c40fb4a842",
+    "tooling/configs/qa/tool-versions.json": "477f2d12886dc48ed6e7c89e2faf29699bcb920d5c96ffbcbcf64cc6ed84d1be",
+    "tooling/release/legal/third-party-notices.hbs": "9b297abceabee92836a69010fb6b7be03748e8e0e8db7c40a935f22c1b7358f4",
+    "tooling/release/legal/generate_dependency_licenses.py": "f154a0f507a18be6acb85f2d76f9a1d2bb862348af06ec24747709dc6d79bab3",
     "tooling/qa/wrappers/licenses.sh": "4783f9a48d65096f7747a59877efda7e7546eadfdc7b63dde1085156d2e78ef3"
   },
   "packages": [
@@ -123,6 +126,20 @@
           "spdxId": "Apache-2.0",
           "file": "LICENSES/third-party/fluent_syntax-0.19.0.txt",
           "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
+    },
+    {
+      "name": "@noble/hashes",
+      "version": "2.4.0",
+      "source": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz",
+      "repository": null,
+      "declaredLicense": "MIT",
+      "selectedLicenses": [
+        {
+          "spdxId": "MIT",
+          "file": "LICENSES/third-party/noble_hashes-2.4.0.txt",
+          "sha256": "4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec"
         }
       ]
     },
@@ -497,14 +514,14 @@
     },
     {
       "name": "cookie",
-      "version": "0.18.2",
+      "version": "0.18.4",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "repository": "https://github.com/SergioBenitez/cookie-rs",
       "declaredLicense": "MIT OR Apache-2.0",
       "selectedLicenses": [
         {
           "spdxId": "MIT",
-          "file": "LICENSES/third-party/cookie-0.18.2.txt",
+          "file": "LICENSES/third-party/cookie-0.18.4.txt",
           "sha256": "f28420c1906af38be726cd7842798f0194b27c41d6051c0d1e9ee348b8a4a0ea"
         }
       ]
@@ -1006,14 +1023,14 @@
     },
     {
       "name": "form_urlencoded",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "repository": "https://github.com/servo/rust-url",
       "declaredLicense": "MIT OR Apache-2.0",
       "selectedLicenses": [
         {
           "spdxId": "MIT",
-          "file": "LICENSES/third-party/form_urlencoded-1.2.2.txt",
+          "file": "LICENSES/third-party/form_urlencoded-1.2.3.txt",
           "sha256": "20c7855c364d57ea4c97889a5e8d98470a9952dade37bd9248b9a54431670e5e"
         }
       ]
@@ -1561,6 +1578,20 @@
           "spdxId": "MIT",
           "file": "LICENSES/third-party/matchers-0.2.0.txt",
           "sha256": "a47129d738752a6ae52247fea645b42cb320d19e9327f1eb2d1a7f99d9455ad3"
+        }
+      ]
+    },
+    {
+      "name": "mediabunny",
+      "version": "1.61.6",
+      "source": "https://registry.npmjs.org/mediabunny/-/mediabunny-1.61.6.tgz",
+      "repository": null,
+      "declaredLicense": "MPL-2.0",
+      "selectedLicenses": [
+        {
+          "spdxId": "MPL-2.0",
+          "file": "LICENSES/third-party/mediabunny-1.61.6.txt",
+          "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"
         }
       ]
     },
@@ -2267,14 +2298,14 @@
     },
     {
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "repository": "https://github.com/serde-rs/json",
       "declaredLicense": "MIT OR Apache-2.0",
       "selectedLicenses": [
         {
           "spdxId": "MIT",
-          "file": "LICENSES/third-party/serde_json-1.0.154.txt",
+          "file": "LICENSES/third-party/serde_json-1.0.157.txt",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
@@ -3047,14 +3078,14 @@
     },
     {
       "name": "url",
-      "version": "2.5.8",
+      "version": "2.5.9",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "repository": "https://github.com/servo/rust-url",
       "declaredLicense": "MIT OR Apache-2.0",
       "selectedLicenses": [
         {
           "spdxId": "MIT",
-          "file": "LICENSES/third-party/url-2.5.8.txt",
+          "file": "LICENSES/third-party/url-2.5.9.txt",
           "sha256": "b38f11f6096706e6de553dabe2a7ed142d59b6fa8c97e290c67496154745cdd5"
         }
       ]
@@ -3562,6 +3593,20 @@
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
+    },
+    {
+      "name": "zod",
+      "version": "4.6.7",
+      "source": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
+      "repository": null,
+      "declaredLicense": "MIT",
+      "selectedLicenses": [
+        {
+          "spdxId": "MIT",
+          "file": "LICENSES/third-party/zod-4.6.7.txt",
+          "sha256": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8"
+        }
+      ]
     }
   ],
   "licenseFiles": [
@@ -3816,13 +3861,13 @@
       ]
     },
     {
-      "file": "LICENSES/third-party/cookie-0.18.2.txt",
+      "file": "LICENSES/third-party/cookie-0.18.4.txt",
       "sha256": "f28420c1906af38be726cd7842798f0194b27c41d6051c0d1e9ee348b8a4a0ea",
       "spdxIds": [
         "MIT"
       ],
       "packages": [
-        "cookie 0.18.2"
+        "cookie 0.18.4"
       ]
     },
     {
@@ -4256,13 +4301,13 @@
       ]
     },
     {
-      "file": "LICENSES/third-party/form_urlencoded-1.2.2.txt",
+      "file": "LICENSES/third-party/form_urlencoded-1.2.3.txt",
       "sha256": "20c7855c364d57ea4c97889a5e8d98470a9952dade37bd9248b9a54431670e5e",
       "spdxIds": [
         "MIT"
       ],
       "packages": [
-        "form_urlencoded 1.2.2"
+        "form_urlencoded 1.2.3"
       ]
     },
     {
@@ -4656,6 +4701,16 @@
       ]
     },
     {
+      "file": "LICENSES/third-party/mediabunny-1.61.6.txt",
+      "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+      "spdxIds": [
+        "MPL-2.0"
+      ],
+      "packages": [
+        "mediabunny 1.61.6"
+      ]
+    },
+    {
       "file": "LICENSES/third-party/memchr-2.8.3.txt",
       "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
       "spdxIds": [
@@ -4733,6 +4788,16 @@
       ],
       "packages": [
         "new_debug_unreachable 1.0.6"
+      ]
+    },
+    {
+      "file": "LICENSES/third-party/noble_hashes-2.4.0.txt",
+      "sha256": "4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec",
+      "spdxIds": [
+        "MIT"
+      ],
+      "packages": [
+        "@noble/hashes 2.4.0"
       ]
     },
     {
@@ -5176,13 +5241,13 @@
       ]
     },
     {
-      "file": "LICENSES/third-party/serde_json-1.0.154.txt",
+      "file": "LICENSES/third-party/serde_json-1.0.157.txt",
       "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
       "spdxIds": [
         "MIT"
       ],
       "packages": [
-        "serde_json 1.0.154"
+        "serde_json 1.0.157"
       ]
     },
     {
@@ -5766,13 +5831,13 @@
       ]
     },
     {
-      "file": "LICENSES/third-party/url-2.5.8.txt",
+      "file": "LICENSES/third-party/url-2.5.9.txt",
       "sha256": "b38f11f6096706e6de553dabe2a7ed142d59b6fa8c97e290c67496154745cdd5",
       "spdxIds": [
         "MIT"
       ],
       "packages": [
-        "url 2.5.8"
+        "url 2.5.9"
       ]
     },
     {
@@ -6133,6 +6198,16 @@
       ],
       "packages": [
         "zmij 1.0.23"
+      ]
+    },
+    {
+      "file": "LICENSES/third-party/zod-4.6.7.txt",
+      "sha256": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
+      "spdxIds": [
+        "MIT"
+      ],
+      "packages": [
+        "zod 4.6.7"
       ]
     }
   ]

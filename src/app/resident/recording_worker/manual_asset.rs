@@ -13,6 +13,22 @@ pub(super) fn enqueue_manual_recording_publish(
     event: &ManualRecordingFinalizedEvent,
 ) -> Result<(), ()> {
     let sender = asset_sender.ok_or(())?;
+    if let Some(token) = event.set {
+        let expected = crate::protocol::DeliveryRoute::DesktopDelivery {
+            asset_job_id: token.primary().job(),
+            target_id: None,
+            ask_after_capture: false,
+        };
+        if event.delivery_route != expected
+            || token.primary().job() != event.asset_job_id
+            || token.primary().recording() != event.recording_id
+        {
+            return Err(());
+        }
+        return sender
+            .try_send(WorkerCommand::PublishManualSet(token))
+            .map_err(|_| ());
+    }
     let job_id = AssetJobId::parse(event.asset_job_id.clone()).map_err(|_| ())?;
     let store = RecordingTransferStore::open_default().map_err(|_| ())?;
     let reader = store

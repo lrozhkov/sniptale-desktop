@@ -62,7 +62,17 @@
     "ExtensionRecordingEventsChunkRequestMessage",
     "AppRecordingEventsChunkMessage",
     "ExtensionRecordingEventsAckMessage",
-    "AppRecordingEventsAvailableMessage"
+    "AppRecordingEventsAvailableMessage",
+    "ExtensionRenderRequestMessage",
+    "AppRenderReplyMessage",
+    "AppRecordingSetOfferMessage",
+    "ExtensionRecordingSetRequestMessage",
+    "AppRecordingSetChunkMessage",
+    "ExtensionRecordingSetAckMessage",
+    "ExtensionRecordingSetRejectMessage",
+    "AppRecordingSetWithdrawMessage",
+    "ExtensionRecordingSetHistoryMessage",
+    "AppRecordingSetHistoryMessage"
   ],
   "nativeMessagingLimits": {
     "hostToExtensionMaxMessageBytes": 1048576,

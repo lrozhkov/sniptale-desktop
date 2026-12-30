@@ -11,14 +11,16 @@ pub(crate) use manifest::{
     validate_manifest,
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub(crate) enum InstallChannel {
     Stable,
     Beta,
     Dev,
 }
 
-pub(crate) const INSTALLER_VERSION: &str = "0.1.0";
+/// `ProductVersion` of the MSI built with this agent. The host manifest has its own schema.
+pub(crate) const INSTALLER_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub(crate) const DEFAULT_ALLOWED_EXTENSION_ORIGIN: &str =
     "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/";
 

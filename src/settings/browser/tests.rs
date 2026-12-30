@@ -11,6 +11,28 @@ fn target(profile: &str, connection: &str) -> Result<BrowserTarget, BrowserTarge
 }
 
 #[test]
+fn destination_labels_survive_reconnect_without_exposing_profile_keys()
+-> Result<(), Box<dyn std::error::Error>> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("targets.json");
+    let mut registry = BrowserTargetRegistry::load(path.clone()).map_err(|_| "load")?;
+    for suffix in ["first", "second", "first"] {
+        let profile = format!("shared-profile-prefix-1234567890-{suffix}");
+        registry
+            .register(target(&profile, suffix).map_err(|_| "target")?)
+            .map_err(|_| "register")?;
+    }
+    let labels: Vec<_> = registry.destinations().collect();
+    assert_eq!(labels.len(), 2);
+    assert_eq!(labels[0].1, "Chrome · #1");
+    assert_eq!(labels[1].1, "Chrome · #2");
+    assert_ne!(labels[0].0, labels[1].0);
+    let restored = BrowserTargetRegistry::load(path).map_err(|_| "reload")?;
+    assert_eq!(restored.destinations().collect::<Vec<_>>(), labels);
+    Ok(())
+}
+
+#[test]
 fn selection_is_explicit_persistent_and_ignores_runtime_connection_identity()
 -> Result<(), Box<dyn std::error::Error>> {
     let directory = tempfile::tempdir()?;
@@ -167,5 +189,24 @@ fn concurrent_writer_pending_file_is_never_removed_or_adopted()
     assert_eq!(registry.default_target_id(), None);
     assert_eq!(std::fs::read(&pending)?, b"other writer owns this file");
     assert_eq!(std::fs::read(&path)?, committed);
+    Ok(())
+}
+
+#[test]
+fn selection_generation_invalidates_round_trips() -> Result<(), BrowserTargetError> {
+    let mut registry = BrowserTargetRegistry::default();
+    let first = target("one", "connection")?;
+    let second = target("two", "connection")?;
+    registry.register(first.clone())?;
+    registry.select(Some(&first.id), false)?;
+    let admitted = registry.selection_generation();
+    registry.register(second.clone())?;
+    registry.select(Some(&first.id), false)?;
+    assert!(registry.select(Some("missing"), false).is_err());
+    assert_eq!(registry.selection_generation(), admitted);
+    registry.activate_delivery(&second.id)?;
+    registry.select(Some(&first.id), false)?;
+    assert_eq!(registry.selected_target_id(), Some(first.id.as_str()));
+    assert_eq!(registry.selection_generation(), admitted + 2);
     Ok(())
 }

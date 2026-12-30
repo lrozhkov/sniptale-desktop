@@ -69,7 +69,7 @@
     {
       "path": "src/capture/overlay/windows_region.rs",
       "owner": "capture",
-      "boundary": "Win32 topmost layered region-selection overlay HWND and message loop",
+      "boundary": "Win32 topmost opaque region-selection overlay HWND, frozen desktop pixels and message loop",
       "invariants": [
         "The HWND owns only a non-owning pointer into adapter-owned boxed state for the modal selection loop",
         "Mouse capture and overlay window are released on success, cancel, failure, and drop"
@@ -216,6 +216,46 @@
       "shutdownCancelProof": [
         "Callback state lifetime is documented by SAFETY comments",
         "Windows manual QA covers mixed DPI and negative monitor coordinates"
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/capture/wgc/windows/source/outline.rs",
+      "owner": "capture",
+      "boundary": "Win32 click-through marks for an admitted WGC window without a system border",
+      "invariants": [
+        "Only the foreground window with the original identity can show the marks",
+        "All four marks must exclude capture before display and cannot activate or receive clicks",
+        "All marker HWND and GDI resources stay on their owner thread"
+      ],
+      "safeWrapper": "CaptureTarget returns an optional Indicator after the first real frame.",
+      "raiiWrapper": "Indicator stops and joins the owner thread. Mark releases its HWND and pairs each DC borrow with release.",
+      "shutdownCancelProof": [
+        "WGC closure signals the owner without using window pointers",
+        "Windows tests verify foreground changes, capture exclusion, and teardown"
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/capture/wgc/windows/source/placement.rs",
+      "owner": "capture",
+      "boundary": "Temporary Win32 placement of an explicitly selected recording window",
+      "invariants": [
+        "Only a live WGC selection permits a placement change",
+        "Placement coordinates and screen pixel coordinates use separate APIs",
+        "Do not restore the window after an external placement change"
+      ],
+      "safeWrapper": "Restore::apply accepts a pinned selection and a validated preset.",
+      "raiiWrapper": "The last prepared window owner drops Restore after capture stops or startup fails.",
+      "shutdownCancelProof": [
+        "Unit tests check physical frame bounds and preset restrictions",
+        "Windows checks cover recorded dimensions, rollback, and a closed target"
       ],
       "reviews": [
         "security",
@@ -556,6 +596,120 @@
       ]
     },
     {
+      "path": "src/recording/runtime/windows_camera.rs",
+      "owner": "recording",
+      "boundary": "Asynchronous Media Foundation sample requests on the encoder thread",
+      "invariants": [
+        "Only one read can be pending on a configured reader",
+        "The worker flushes before it releases the reader, source and COM apartment in that order"
+      ],
+      "safeWrapper": "Camera implements the recording video source interface with owned pixels.",
+      "raiiWrapper": "Camera, Source and Session",
+      "shutdownCancelProof": [
+        "The Windows camera test pauses, resumes, stops and opens the same camera again",
+        "The set test closes an extra window with the camera still active"
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/runtime/windows_camera/buffer.rs",
+      "owner": "recording",
+      "boundary": "Media Foundation RGB32 sample lock and copy",
+      "invariants": [
+        "Validate signed row offsets and allocation bounds before each copy",
+        "Use the contiguous lock only when the 2D interface is absent"
+      ],
+      "safeWrapper": "pixels returns a complete owned frame or no frame.",
+      "raiiWrapper": "Locked and Packed release the matching lock on all exits",
+      "shutdownCancelProof": [
+        "invalid_rows_never_expose_memory rejects invalid offsets",
+        "The Windows camera test exercises the contiguous fallback and releases each frame"
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/runtime/windows_camera/callback.rs",
+      "owner": "recording",
+      "boundary": "Media Foundation source reader callback",
+      "invariants": [
+        "Read the sample and device timestamp only while the callback owns the borrowed sample",
+        "The callback holds no reference to the camera or the reader and never waits on the consumer"
+      ],
+      "safeWrapper": "Notice carries owned pixels or a finite status.",
+      "raiiWrapper": "COM callback with an owned sender and shared immutable format",
+      "shutdownCancelProof": [
+        "The Windows test flushes a live read at stop",
+        "A disconnected receiver drops any late notice"
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/runtime/windows_camera/device.rs",
+      "owner": "recording",
+      "boundary": "Camera discovery, activation and Media Foundation lifetime",
+      "invariants": [
+        "Only the unique selected endpoint can activate after discovery",
+        "Free the activation array and its COM references on success and failure"
+      ],
+      "safeWrapper": "Callers receive device choices or an adapter-local Source.",
+      "raiiWrapper": "Activations, Source, Thread and Session",
+      "shutdownCancelProof": [
+        "The Windows test rejects a missing key and reopens the original camera",
+        "Device discovery does not activate a source"
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/runtime/windows_camera/reader.rs",
+      "owner": "recording",
+      "boundary": "Media Foundation camera reader configuration",
+      "invariants": [
+        "Enumerate a bounded set of native types on the selected source",
+        "Check the actual output size, type and stride before sending a sample request"
+      ],
+      "safeWrapper": "formats and configure return validated camera modes.",
+      "raiiWrapper": "The worker owns the reader and all COM media types",
+      "shutdownCancelProof": [
+        "The Windows test opens two supported formats in sequence and stops both readers",
+        "The explicit format query closes before recording starts"
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/runtime/windows_clock.rs",
+      "owner": "recording",
+      "boundary": "Win32 performance counter for recording pause boundaries and frame repeats",
+      "invariants": [
+        "Each synchronous call writes one aligned local integer",
+        "The adapter rejects negative ticks, invalid frequencies and conversion overflow"
+      ],
+      "safeWrapper": "The caller receives a timestamp in 100 ns units or a video clock error.",
+      "raiiWrapper": "Stack variables that expire at return. No handles or callbacks.",
+      "shutdownCancelProof": [
+        "windows_performance_counter_is_monotonic checks the clock on Windows",
+        "invalid_commands_leave_pause_boundaries_intact checks failed transitions"
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
       "path": "src/recording/host_runtime/disk.rs",
       "owner": "recording",
       "boundary": "Win32 volume free-space probe for recording disk-pressure guard",
@@ -646,12 +800,14 @@
       "boundary": "Win32 Shell_NotifyIconW tray icon owner",
       "invariants": [
         "NOTIFYICONDATAW is fully initialized before Shell_NotifyIconW",
-        "Tray icon removal is owned by the adapter"
+        "Tray icon removal is owned by the adapter",
+        "The tray thread owns each generated HICON and keeps the previous image until NIM_MODIFY succeeds",
+        "The aligned bitmap contains only bounded pixels from an embedded sheet. System queries borrow stack data only during the call"
       ],
       "safeWrapper": "Tray owner receives typed icon update/remove results.",
-      "raiiWrapper": "WindowsTrayIcon",
+      "raiiWrapper": "WindowsTrayIcon and WindowsTrayIconImage",
       "shutdownCancelProof": [
-        "Drop removes the tray icon",
+        "Drop removes the tray icon and destroys only generated icons. Shared resources stay borrowed",
         "src/app/resident/tray/tests/mod.rs covers tray owner behavior"
       ],
       "reviews": [
@@ -733,6 +889,25 @@
       "shutdownCancelProof": [
         "src/app/resident/tray/dispatch.rs covers destination revalidation and failed opens",
         "Windows smoke/manual tray QA covers Explorer invocation"
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/tray/runtime/windows/preview.rs",
+      "owner": "tray",
+      "boundary": "Local camera preview in an excluded Win32 window",
+      "invariants": [
+        "The tray thread owns a hidden click-through window and verifies exclusion before display",
+        "Only complete bounded frames enter the drawing call and the device context is released on return"
+      ],
+      "safeWrapper": "Preview consumes an owned stream and hides the window if exclusion fails.",
+      "raiiWrapper": "Preview destroys its window on the tray thread",
+      "shutdownCancelProof": [
+        "Windows capture behind a visible preview retains the underlying test pattern",
+        "Pause hides the preview and stop disconnects its sender"
       ],
       "reviews": [
         "security",
@@ -839,6 +1014,202 @@
       "reviews": [
         "architecture",
         "security"
+      ]
+    },
+    {
+      "path": "src/tray/desktop/runtime/panel_region.rs",
+      "owner": "tray",
+      "boundary": "Capture panel clipping and screenshot result placement",
+      "invariants": [
+        "Each authorized window supplies its own HWND on the UI thread",
+        "Only the screenshot result accepts a combined size and position change without activation or a change in stacking order",
+        "The tray owner bounds the region to the window and work area",
+        "The adapter holds no lock during synchronous region changes"
+      ],
+      "safeWrapper": "apply clips the panel. place_result accepts the result window and its calculated physical bounds.",
+      "raiiWrapper": "Region",
+      "shutdownCancelProof": [
+        "Region Drop deletes the region if SetWindowRgn fails",
+        "Windows owns the region after success and releases it on replacement or window destruction",
+        "Windows acceptance checks the active region and desktop input after menu dismissal",
+        "Windows acceptance checks the result bounds on expansion and collapse. No handle survives the call."
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/tray/desktop/runtime/clipboard.rs",
+      "owner": "tray",
+      "boundary": "Windows clipboard ownership for explicit screenshot bitmap writes",
+      "invariants": [
+        "The authorized result window supplies its own HWND on the UI thread",
+        "The bitmap handle remains adapter-owned until SetClipboardData succeeds",
+        "The clipboard session and failed allocation claims release on every return path"
+      ],
+      "safeWrapper": "The local Tauri command takes a validated bitmap from the capture owner.",
+      "raiiWrapper": "Clipboard and GlobalBitmap",
+      "shutdownCancelProof": [
+        "Clipboard Drop closes the open clipboard",
+        "GlobalBitmap Drop frees memory before a failed ownership transfer",
+        "Windows clipboard acceptance verifies paste and occupied clipboard refusal"
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/offline/web/surface.rs",
+      "owner": "recording",
+      "boundary": "WebView2 controller and hidden parent window",
+      "invariants": [
+        "The worker owns the STA and the hidden parent until the controller closes.",
+        "The user data folder must match the private folder for this operation.",
+        "Controller creation and disposal stay on the same thread."
+      ],
+      "safeWrapper": "compose receives only checked inputs and a bounded frame callback.",
+      "raiiWrapper": "Apartment, Window and Controller",
+      "shutdownCancelProof": [
+        "Windows verifies a complete frame series and closes the isolated controller.",
+        "The offline web tests cover cancellation, incomplete frames and invalid input."
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/offline/web/isolation.rs",
+      "owner": "recording",
+      "boundary": "WebView2 navigation and permission handlers",
+      "invariants": [
+        "All handlers are installed before navigation.",
+        "Only the packaged entry document can navigate. No host objects or downloads are available."
+      ],
+      "safeWrapper": "restrict sets a private profile and rejects external operations.",
+      "raiiWrapper": "The controller owns the COM handlers and each handler owns its stop flag.",
+      "shutdownCancelProof": [
+        "Windows verifies a complete frame series and closes the isolated controller.",
+        "The offline web tests cover cancellation, incomplete frames and invalid input."
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/offline/web/requests.rs",
+      "owner": "recording",
+      "boundary": "WebView2 request and response streams",
+      "invariants": [
+        "Each deferral completes on the STA even when a request fails.",
+        "The response stream copies the checked bytes. No COM pointer crosses the frame queue."
+      ],
+      "safeWrapper": "Exchange checks methods, origin, context, content type, size and sequence.",
+      "raiiWrapper": "Pending and Exchange",
+      "shutdownCancelProof": [
+        "Windows verifies a complete frame series and closes the isolated controller.",
+        "The offline web tests cover cancellation, incomplete frames and invalid input."
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/offline/media/formats.rs",
+      "owner": "recording",
+      "boundary": "Media Foundation track types and codec settings",
+      "invariants": [
+        "The fixed profile sets VBR and disables B frames before type negotiation.",
+        "Decoded types, channel counts and image geometry must match the local profile."
+      ],
+      "safeWrapper": "Checked media types and typed codec properties stay in the encoder.",
+      "raiiWrapper": "IMFMediaType, IMFAttributes and VARIANT",
+      "shutdownCancelProof": [
+        "The Windows writer test cancels an open encoder and verifies a new output.",
+        "The Windows MP4 test reads the agreed source and decodes the finalized result."
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/offline/media/reader.rs",
+      "owner": "recording",
+      "boundary": "Media Foundation demultiplexing and verification",
+      "invariants": [
+        "The resolver receives an owned byte stream and a constant type hint.",
+        "The synchronous reader releases the media source after all samples."
+      ],
+      "safeWrapper": "input produces PCM. verify checks the complete output.",
+      "raiiWrapper": "Source and Reader",
+      "shutdownCancelProof": [
+        "The Windows writer test cancels an open encoder and verifies a new output.",
+        "The Windows MP4 test reads the agreed source and decodes the finalized result."
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/offline/media/stream.rs",
+      "owner": "recording",
+      "boundary": "COM memory streams for MP4 input and output",
+      "invariants": [
+        "The Media Foundation stream owns its backing stream until finalization.",
+        "Read buffers stay alive through synchronous calls."
+      ],
+      "safeWrapper": "Output validates capabilities, size and the complete read.",
+      "raiiWrapper": "IStream and IMFByteStream",
+      "shutdownCancelProof": [
+        "The Windows stream test writes and patches the header before releasing the stream."
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/offline/media/transform.rs",
+      "owner": "recording",
+      "boundary": "Synchronous Media Foundation codec transforms",
+      "invariants": [
+        "Both output references are recovered once on success or failure.",
+        "The worker flushes and ends each transform on its owning thread."
+      ],
+      "safeWrapper": "Transform exposes typed sample processing inside the media adapter.",
+      "raiiWrapper": "Transform and the scoped media buffer lock",
+      "shutdownCancelProof": [
+        "The Windows writer test cancels an open encoder and verifies a new output.",
+        "The Windows MP4 test reads the agreed source and decodes the finalized result."
+      ],
+      "reviews": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "path": "src/recording/offline/media/writer.rs",
+      "owner": "recording",
+      "boundary": "Media Foundation apartment and in-memory MP4 writer",
+      "invariants": [
+        "Only a complete drained output can be finalized and read.",
+        "The apartment outlives all streams and transforms."
+      ],
+      "safeWrapper": "Writer accepts only checked video frames and PCM blocks.",
+      "raiiWrapper": "Apartment, Com and Writer",
+      "shutdownCancelProof": [
+        "The Windows writer test cancels an open encoder and verifies a new output.",
+        "The Windows MP4 test reads the agreed source and decodes the finalized result."
+      ],
+      "reviews": [
+        "security",
+        "architecture"
       ]
     }
   ]

@@ -1,69 +1,83 @@
 #![cfg(windows)]
 
-use windows::Win32::Foundation::RECT;
-
 use super::super::{
-    super::{coordinates::PhysicalRect, screenshot::ScreenshotCaptureError},
+    super::{
+        coordinates::PhysicalRect,
+        screenshot::{ScreenshotCaptureError, region::SelectedRegion},
+    },
     OverlayCancelReason, OverlayEvent, OverlayOutcome, RegionOverlayState,
+    preview::Preview,
 };
 
 const MIN_SELECTION_SIZE_PX: u32 = 4;
 
-#[derive(Debug)]
 pub(super) struct OverlayWindowState {
-    bounds: PhysicalRect,
+    preview: Preview,
     state: RegionOverlayState,
     outcome: Option<OverlayOutcome>,
 }
 
 impl OverlayWindowState {
-    pub(super) const fn new(bounds: PhysicalRect) -> Self {
+    pub(super) const fn new(preview: Preview) -> Self {
         Self {
-            bounds,
+            preview,
             state: RegionOverlayState::new(MIN_SELECTION_SIZE_PX),
             outcome: None,
         }
     }
 
     pub(super) const fn bounds(&self) -> PhysicalRect {
-        self.bounds
+        self.preview.bounds()
     }
 
     pub(super) const fn has_outcome(&self) -> bool {
         self.outcome.is_some()
     }
 
-    pub(super) fn into_result(self) -> Result<PhysicalRect, ScreenshotCaptureError> {
+    pub(super) fn into_result(self) -> Result<SelectedRegion, ScreenshotCaptureError> {
         match self.outcome {
-            Some(OverlayOutcome::Confirmed(rect)) => Ok(rect),
+            Some(OverlayOutcome::Confirmed(bounds)) if self.bounds().contains_rect(bounds) => {
+                Ok(SelectedRegion {
+                    frozen: self.preview.into_frame(),
+                    bounds,
+                })
+            }
             Some(OverlayOutcome::Cancelled(OverlayCancelReason::UserCancelled)) | None => {
                 Err(ScreenshotCaptureError::RegionSelectionCancelled)
             }
             Some(OverlayOutcome::Cancelled(_)) => Err(ScreenshotCaptureError::CaptureUnavailable),
-            Some(OverlayOutcome::InvalidSelection | OverlayOutcome::Pending) => {
-                Err(ScreenshotCaptureError::InvalidSelection)
-            }
+            Some(
+                OverlayOutcome::InvalidSelection
+                | OverlayOutcome::Pending
+                | OverlayOutcome::Confirmed(_),
+            ) => Err(ScreenshotCaptureError::InvalidSelection),
         }
     }
 
     pub(super) fn apply(&mut self, event: OverlayEvent) {
+        if self.has_outcome() {
+            return;
+        }
         let outcome = self.state.apply(event);
         if !matches!(outcome, OverlayOutcome::Pending) {
             self.outcome = Some(outcome);
         }
     }
 
-    pub(super) fn preview_client_rect(&self) -> Option<RECT> {
-        let rect = self.state.preview_rect()?;
-        let left = rect.x.checked_sub(self.bounds.x)?;
-        let top = rect.y.checked_sub(self.bounds.y)?;
-        let width = i32::try_from(rect.width).ok()?;
-        let height = i32::try_from(rect.height).ok()?;
-        Some(RECT {
-            left,
-            top,
-            right: left.checked_add(width)?,
-            bottom: top.checked_add(height)?,
-        })
+    pub(super) fn drag(&mut self, event: OverlayEvent) -> Option<PhysicalRect> {
+        let before = self.state.preview_rect();
+        self.apply(event);
+        let after = self.state.preview_rect();
+        if before == after {
+            return None;
+        }
+        match (before, after) {
+            (Some(old), Some(new)) => old.union(new).ok(),
+            (old, new) => old.or(new),
+        }
+    }
+
+    pub(super) fn pixels(&mut self) -> Result<&[u8], ScreenshotCaptureError> {
+        self.preview.render(self.state.preview_rect())
     }
 }

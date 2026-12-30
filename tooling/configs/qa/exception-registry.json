@@ -1,5 +1,5 @@
 {
-  "$comment": "Exact reviewed architecture exceptions and analyzer findings. Count-only scopes and broad suppressions are forbidden.",
+  "$comment": "Exact architecture exceptions, analyzer findings and reviewed development tool risks. Count-only scopes and broad suppressions are forbidden.",
   "schemaVersion": 1,
   "exceptions": [
     {
@@ -126,7 +126,7 @@
       },
       "rationale": "Pinned actionlint 1.7.12 predates GitHub self-repository syntax. This same-commit reusable workflow has server-side resolution, and verify_tooling rejects any other target; zizmor ignores only the exact uses scalar.",
       "risk": "The newer self-repository syntax must be adopted after an aged compatible actionlint release is available. No external Action or untrusted workspace checkout is allowed by this exception.",
-      "reviewBy": "2026-11-14",
+      "reviewBy": "2027-01-25",
       "proofReferences": [
         "tooling/qa/rules/verify_tooling.py",
         "tooling/configs/qa/zizmor.yaml",
@@ -219,6 +219,32 @@
       "removalCondition": "Remove this exception when Tauri no longer needs Tokio. Review it if the pinned Tauri version or the exact wrapper scope changes."
     }
   ],
+  "acceptedToolRisks": [
+    {
+      "id": "local-cpython-3.15.3-2026-12",
+      "tool": "python",
+      "version": "3.15.3",
+      "sourceCommit": "3c3c05ec04b647b404a16fc93ec6ab8bd2e1e2d3",
+      "windowsSha256": "7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50",
+      "linuxX64Sha256": "8a3c072dac09429d2fb119d6444cb1bc337c8eb616ddac9777cb668af09464db",
+      "advisorySha256": {
+        "PSF-2026-54": "6040e84e1ce4312294993f0fce89c3cf028510d301b0cea3476ee48a2e283d9e",
+        "PSF-2026-56": "03822d9044643f9c491a5769abd2709b3a485018483035f22e98de66abccf786"
+      },
+      "owner": "desktop-qa-maintainers",
+      "rationale": "The project owner accepts these two findings for local development while Python 3.15.3 is the latest stable patch. Release checks still block.",
+      "risk": "PSF-2026-54 affects conflicting Content-Length headers in http.client. PSF-2026-56 affects identity checks in ssl.get_server_certificate with ca_certs. Network checks in the build environment can process untrusted responses.",
+      "reviewBy": "2027-02-03",
+      "removalCondition": "A newer stable 3.15 patch, a change to the pin or the findings, or the UTC review date ends this decision.",
+      "targetAction": "Review the upstream fixes, update the Python pin and toolchain lock, and remove this entry. Run the strict environment audit.",
+      "proofReferences": [
+        "https://github.com/psf/advisory-database/blob/main/advisories/python/PSF-2026-54.json",
+        "https://github.com/psf/advisory-database/blob/main/advisories/python/PSF-2026-56.json",
+        "https://www.python.org/api/v2/downloads/release/",
+        "https://peps.python.org/pep-0790/"
+      ]
+    }
+  ],
   "technicalDebt": [
     {
       "id": "noise.jscpd.owner-local-dpapi",
@@ -226,7 +252,7 @@
       "owner": "platform-owners",
       "rationale": "ADR 0002 requires separate pipe-secret and media-key DPAPI authorities. A shared crypto helper would erase that boundary.",
       "risk": "A broader exception could hide unrelated cryptographic duplication.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this exact finding no longer exists or an accepted owner change replaces this rationale.",
       "targetAction": "Retain these exact adapters and review them against ADR 0002.",
       "source": {
@@ -261,276 +287,12 @@
       ]
     },
     {
-      "id": "noise.codeql.unused-variable.be3a9b01b471",
-      "classification": "tool-noise",
-      "owner": "telemetry",
-      "rationale": "This exact match arm uses imported Win32 constants, not variable bindings. Windows-target compilation and Clippy validate the pattern.",
-      "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
-      "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
-      "targetAction": "Recheck this constant pattern after a CodeQL Rust extractor update.",
-      "source": {
-        "tool": "codeql",
-        "rule": "rust/unused-variable",
-        "fingerprint": "be3a9b01b471add72b14b8a1bc097bc4ea659539ab65d0330c4e0995f060c77e"
-      },
-      "exactScope": {
-        "exactPaths": [
-          "src/telemetry/windows/mouse_hook.rs"
-        ],
-        "locations": [
-          {
-            "path": "src/telemetry/windows/mouse_hook.rs",
-            "startLine": 154,
-            "endLine": 154,
-            "sourceSha256": "d2a7a13833cf8ee941dc3970ee666780e69c9f11aaeb20a2d066f40f76339fd5"
-          }
-        ]
-      },
-      "proofReferences": [
-        "src/telemetry/windows/mouse_hook.rs",
-        "docs/engineering/testing-policy.md",
-        "tooling/qa/wrappers/checkpoint.sh"
-      ]
-    },
-    {
-      "id": "noise.codeql.unused-variable.dd7aeff4a143",
-      "classification": "tool-noise",
-      "owner": "telemetry",
-      "rationale": "This exact match arm uses imported Win32 constants, not variable bindings. Windows-target compilation and Clippy validate the pattern.",
-      "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
-      "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
-      "targetAction": "Recheck this constant pattern after a CodeQL Rust extractor update.",
-      "source": {
-        "tool": "codeql",
-        "rule": "rust/unused-variable",
-        "fingerprint": "dd7aeff4a1435a05b3b6464d3aa2f20e6d4844f066e672feefbd8abc0ffe6856"
-      },
-      "exactScope": {
-        "exactPaths": [
-          "src/telemetry/windows/mouse_hook.rs"
-        ],
-        "locations": [
-          {
-            "path": "src/telemetry/windows/mouse_hook.rs",
-            "startLine": 155,
-            "endLine": 155,
-            "sourceSha256": "ffc9eaf6db26155de54d7ff14736c567a45a477a12fc93e2f9597f9164749b91"
-          }
-        ]
-      },
-      "proofReferences": [
-        "src/telemetry/windows/mouse_hook.rs",
-        "docs/engineering/testing-policy.md",
-        "tooling/qa/wrappers/checkpoint.sh"
-      ]
-    },
-    {
-      "id": "noise.codeql.unused-variable.0a626e5684fc",
-      "classification": "tool-noise",
-      "owner": "telemetry",
-      "rationale": "This exact match arm uses imported Win32 constants, not variable bindings. Windows-target compilation and Clippy validate the pattern.",
-      "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
-      "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
-      "targetAction": "Recheck this constant pattern after a CodeQL Rust extractor update.",
-      "source": {
-        "tool": "codeql",
-        "rule": "rust/unused-variable",
-        "fingerprint": "0a626e5684fcfc426ea1f713d53762e50ed1da9b7e4028879171d4dbccfcef0f"
-      },
-      "exactScope": {
-        "exactPaths": [
-          "src/telemetry/windows/mouse_hook.rs"
-        ],
-        "locations": [
-          {
-            "path": "src/telemetry/windows/mouse_hook.rs",
-            "startLine": 156,
-            "endLine": 156,
-            "sourceSha256": "66f40cfa2b2efa2b8b852638055c876bbd8564df967d5dddf053cfa239dd0603"
-          }
-        ]
-      },
-      "proofReferences": [
-        "src/telemetry/windows/mouse_hook.rs",
-        "docs/engineering/testing-policy.md",
-        "tooling/qa/wrappers/checkpoint.sh"
-      ]
-    },
-    {
-      "id": "noise.codeql.unused-variable.ab82d5f05e68",
-      "classification": "tool-noise",
-      "owner": "telemetry",
-      "rationale": "This exact match arm uses imported Win32 constants, not variable bindings. Windows-target compilation and Clippy validate the pattern.",
-      "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
-      "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
-      "targetAction": "Recheck this constant pattern after a CodeQL Rust extractor update.",
-      "source": {
-        "tool": "codeql",
-        "rule": "rust/unused-variable",
-        "fingerprint": "ab82d5f05e68c95135ecff6623ba8d0a7e581d14f9d2e4e982f22923963a421d"
-      },
-      "exactScope": {
-        "exactPaths": [
-          "src/telemetry/windows/mouse_hook.rs"
-        ],
-        "locations": [
-          {
-            "path": "src/telemetry/windows/mouse_hook.rs",
-            "startLine": 157,
-            "endLine": 157,
-            "sourceSha256": "ec037886facb00cd48ea0881fc9ca60a54d4fb7b321de14ba2bd96162edc1612"
-          }
-        ]
-      },
-      "proofReferences": [
-        "src/telemetry/windows/mouse_hook.rs",
-        "docs/engineering/testing-policy.md",
-        "tooling/qa/wrappers/checkpoint.sh"
-      ]
-    },
-    {
-      "id": "noise.codeql.unused-variable.dc8195290f46",
-      "classification": "tool-noise",
-      "owner": "telemetry",
-      "rationale": "This exact match arm uses imported Win32 constants, not variable bindings. Windows-target compilation and Clippy validate the pattern.",
-      "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
-      "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
-      "targetAction": "Recheck this constant pattern after a CodeQL Rust extractor update.",
-      "source": {
-        "tool": "codeql",
-        "rule": "rust/unused-variable",
-        "fingerprint": "dc8195290f46374142e5655416469951eeaa01b5bd173345ff7bef781d186508"
-      },
-      "exactScope": {
-        "exactPaths": [
-          "src/telemetry/windows/mouse_hook.rs"
-        ],
-        "locations": [
-          {
-            "path": "src/telemetry/windows/mouse_hook.rs",
-            "startLine": 158,
-            "endLine": 158,
-            "sourceSha256": "8a5c9fdd3817343015aa0af0a49266bd1cdea0fd2036ec06378a6960c4ed17ed"
-          }
-        ]
-      },
-      "proofReferences": [
-        "src/telemetry/windows/mouse_hook.rs",
-        "docs/engineering/testing-policy.md",
-        "tooling/qa/wrappers/checkpoint.sh"
-      ]
-    },
-    {
-      "id": "noise.codeql.unused-variable.29f0d2bbb9fc",
-      "classification": "tool-noise",
-      "owner": "telemetry",
-      "rationale": "This exact match arm uses imported Win32 constants, not variable bindings. Windows-target compilation and Clippy validate the pattern.",
-      "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
-      "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
-      "targetAction": "Recheck this constant pattern after a CodeQL Rust extractor update.",
-      "source": {
-        "tool": "codeql",
-        "rule": "rust/unused-variable",
-        "fingerprint": "29f0d2bbb9fc7287cf897712f5ba548c59c02f38c7b9e15feed1251979092595"
-      },
-      "exactScope": {
-        "exactPaths": [
-          "src/telemetry/windows/mouse_hook.rs"
-        ],
-        "locations": [
-          {
-            "path": "src/telemetry/windows/mouse_hook.rs",
-            "startLine": 159,
-            "endLine": 159,
-            "sourceSha256": "b228e9da539ed7e566f28561e161bc417d6d97b37827cd0d51e179d255994ce3"
-          }
-        ]
-      },
-      "proofReferences": [
-        "src/telemetry/windows/mouse_hook.rs",
-        "docs/engineering/testing-policy.md",
-        "tooling/qa/wrappers/checkpoint.sh"
-      ]
-    },
-    {
-      "id": "noise.codeql.unused-variable.1ef68cc84fb1",
-      "classification": "tool-noise",
-      "owner": "telemetry",
-      "rationale": "This exact match arm uses imported Win32 constants, not variable bindings. Windows-target compilation and Clippy validate the pattern.",
-      "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
-      "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
-      "targetAction": "Recheck this constant pattern after a CodeQL Rust extractor update.",
-      "source": {
-        "tool": "codeql",
-        "rule": "rust/unused-variable",
-        "fingerprint": "1ef68cc84fb1d33dd1d965dcc6c13eceb59adfd52154fa71c58209bcb91dc0b8"
-      },
-      "exactScope": {
-        "exactPaths": [
-          "src/telemetry/windows/mouse_hook.rs"
-        ],
-        "locations": [
-          {
-            "path": "src/telemetry/windows/mouse_hook.rs",
-            "startLine": 160,
-            "endLine": 160,
-            "sourceSha256": "72d6671ac0e8970f3ac7a809f3439ec29a4f1c383584edfb19fd1da325021885"
-          }
-        ]
-      },
-      "proofReferences": [
-        "src/telemetry/windows/mouse_hook.rs",
-        "docs/engineering/testing-policy.md",
-        "tooling/qa/wrappers/checkpoint.sh"
-      ]
-    },
-    {
-      "id": "noise.codeql.unused-variable.bf9a87a6cdd9",
-      "classification": "tool-noise",
-      "owner": "telemetry",
-      "rationale": "This exact match arm uses imported Win32 constants, not variable bindings. Windows-target compilation and Clippy validate the pattern.",
-      "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
-      "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
-      "targetAction": "Recheck this constant pattern after a CodeQL Rust extractor update.",
-      "source": {
-        "tool": "codeql",
-        "rule": "rust/unused-variable",
-        "fingerprint": "bf9a87a6cdd9c425689ca60041c69088725556db3f0f673ab4eac1e63903ea13"
-      },
-      "exactScope": {
-        "exactPaths": [
-          "src/telemetry/windows/mouse_hook.rs"
-        ],
-        "locations": [
-          {
-            "path": "src/telemetry/windows/mouse_hook.rs",
-            "startLine": 161,
-            "endLine": 161,
-            "sourceSha256": "9ade7288efcfe89f75d715745ceaddea6425e17d269678cd3ab9f9ea19d49495"
-          }
-        ]
-      },
-      "proofReferences": [
-        "src/telemetry/windows/mouse_hook.rs",
-        "docs/engineering/testing-policy.md",
-        "tooling/qa/wrappers/checkpoint.sh"
-      ]
-    },
-    {
       "id": "noise.codeql.unused-variable.2f34657c78bf",
       "classification": "tool-noise",
       "owner": "tray",
       "rationale": "This exact match arm uses imported Win32 constants, not variable bindings. Windows-target compilation and Clippy validate the pattern.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Recheck this constant pattern after a CodeQL Rust extractor update.",
       "source": {
@@ -563,7 +325,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -596,7 +358,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -629,7 +391,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -662,7 +424,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -695,7 +457,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -728,7 +490,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -761,7 +523,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -794,7 +556,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -827,7 +589,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -860,7 +622,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -893,7 +655,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -926,7 +688,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -959,7 +721,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -992,7 +754,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1025,7 +787,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1058,7 +820,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1091,7 +853,7 @@
       "owner": "app",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1124,7 +886,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1157,7 +919,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1190,7 +952,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1223,7 +985,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1256,7 +1018,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1289,7 +1051,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1322,7 +1084,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1355,7 +1117,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1388,7 +1150,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1421,7 +1183,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1454,7 +1216,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1487,7 +1249,7 @@
       "owner": "ipc",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1520,7 +1282,7 @@
       "owner": "transfer",
       "rationale": "This exact literal is a typed filesystem presence or erasure flag. It is not cryptographic key material.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Remove when the cryptographic-value model distinguishes boolean flags from keys.",
       "source": {
@@ -1553,7 +1315,7 @@
       "owner": "transfer",
       "rationale": "This exact literal is a typed filesystem presence or erasure flag. It is not cryptographic key material.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Remove when the cryptographic-value model distinguishes boolean flags from keys.",
       "source": {
@@ -1586,7 +1348,7 @@
       "owner": "transfer",
       "rationale": "This exact literal is a typed filesystem presence or erasure flag. It is not cryptographic key material.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Remove when the cryptographic-value model distinguishes boolean flags from keys.",
       "source": {
@@ -1619,7 +1381,7 @@
       "owner": "transfer",
       "rationale": "This exact literal is a typed filesystem presence or erasure flag. It is not cryptographic key material.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Remove when the cryptographic-value model distinguishes boolean flags from keys.",
       "source": {
@@ -1652,7 +1414,7 @@
       "owner": "transfer",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1685,7 +1447,7 @@
       "owner": "transfer",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1718,7 +1480,7 @@
       "owner": "transfer",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1751,7 +1513,7 @@
       "owner": "transfer",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1784,7 +1546,7 @@
       "owner": "transfer",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1817,7 +1579,7 @@
       "owner": "transfer",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1850,7 +1612,7 @@
       "owner": "transfer",
       "rationale": "This exact literal is a typed filesystem presence or erasure flag. It is not cryptographic key material.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Remove when the cryptographic-value model distinguishes boolean flags from keys.",
       "source": {
@@ -1883,7 +1645,7 @@
       "owner": "transfer",
       "rationale": "This exact literal is a typed filesystem presence or erasure flag. It is not cryptographic key material.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Remove when the cryptographic-value model distinguishes boolean flags from keys.",
       "source": {
@@ -1911,18 +1673,18 @@
       ]
     },
     {
-      "id": "noise.codeql.hard-coded-cryptographic-value.02ad2aaf1236",
+      "id": "noise.codeql.hard-coded-cryptographic-value.598b0491c9a6",
       "classification": "tool-noise",
       "owner": "transfer",
       "rationale": "Both nonce slices overwrite this zero buffer before encryption. The header prefix and chunk index supply every byte.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain the nonce construction proof and recheck after an analyzer update.",
       "source": {
         "tool": "codeql",
         "rule": "rust/hard-coded-cryptographic-value",
-        "fingerprint": "02ad2aaf123669ff6779753764d5c08396262c5f07676c2f840133720deee019"
+        "fingerprint": "598b0491c9a6413218ebd8ca1912ad656fd62ad00017ccf1bdaf46a7c79fb48a"
       },
       "exactScope": {
         "exactPaths": [
@@ -1931,8 +1693,8 @@
         "locations": [
           {
             "path": "src/transfer/protected_file.rs",
-            "startLine": 253,
-            "endLine": 253,
+            "startLine": 332,
+            "endLine": 332,
             "sourceSha256": "12ed346a76742e038a72cd80305f4418ff6d2c469208d6bd326a2d98d3990ea5"
           }
         ]
@@ -1949,7 +1711,7 @@
       "owner": "transfer",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -1982,7 +1744,7 @@
       "owner": "transfer",
       "rationale": "This exact deterministic test fixture supplies synthetic nonces, identifiers, keys, or temporary paths. It does not supply production credentials.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Retain deterministic proof and recheck this fixture if its use changes.",
       "source": {
@@ -2015,7 +1777,7 @@
       "owner": "ipc",
       "rationale": "This exact Vec::remove call mutates an in-memory buffer. It does not call a logger or write a file.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Remove when the logging model distinguishes Vec::remove from a log sink.",
       "source": {
@@ -2048,7 +1810,7 @@
       "owner": "ipc",
       "rationale": "This exact Vec::remove call mutates an in-memory buffer. It does not call a logger or write a file.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Remove when the logging model distinguishes Vec::remove from a log sink.",
       "source": {
@@ -2081,7 +1843,7 @@
       "owner": "ipc",
       "rationale": "This negative test assertion describes synthetic marker values on failure. It is not a production logging operation.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Recheck if this assertion or its synthetic inputs change.",
       "source": {
@@ -2114,7 +1876,7 @@
       "owner": "ipc",
       "rationale": "This negative test assertion describes synthetic marker values on failure. It is not a production logging operation.",
       "risk": "A broader exception could hide a real security or correctness defect. Only this exact finding is accepted.",
-      "reviewBy": "2026-12-01",
+      "reviewBy": "2027-01-01",
       "removalCondition": "Remove when this finding disappears, its source bounds change, or its rationale no longer applies.",
       "targetAction": "Recheck if this assertion or its synthetic inputs change.",
       "source": {

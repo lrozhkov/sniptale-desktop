@@ -38,10 +38,12 @@ mod message_window;
 use message_window::WindowsMessageWindow;
 #[path = "windows/foreground.rs"]
 mod foreground;
+mod indicator;
 #[path = "windows/open_folder.rs"]
 mod open_folder;
 #[path = "windows/popup.rs"]
 mod popup;
+mod preview;
 
 #[derive(Debug)]
 enum PendingWindow {
@@ -51,14 +53,16 @@ enum PendingWindow {
 
 #[derive(Debug)]
 pub(crate) struct WindowsTrayCommandSource {
+    locale: crate::settings::UiLocale,
     desktop: Option<crate::tray::desktop::DesktopHandle>,
     pending_window: Option<PendingWindow>,
-    window: WindowsMessageWindow,
+    // Drop the shell registration before destroying its callback window.
     icon: Option<WindowsTrayIcon>,
+    window: WindowsMessageWindow,
     menu: Option<WindowsTrayMenu>,
     taskbar_created_message: u32,
-    tooltip: String,
-    icon_variant: TrayIconVariant,
+    indicator: indicator::Indicator,
+    preview: Option<preview::Preview>,
     foreground: foreground::ForegroundTarget,
 }
 
@@ -67,6 +71,7 @@ impl WindowsTrayCommandSource {
         let taskbar_created_message = register_taskbar_created_message()?;
         let window = WindowsMessageWindow::create()?;
         Ok(Self {
+            locale: crate::settings::UiLocale::default(),
             desktop: None,
             pending_window: None,
             window,
@@ -74,13 +79,21 @@ impl WindowsTrayCommandSource {
             icon: None,
             menu: None,
             taskbar_created_message,
-            tooltip: String::new(),
-            icon_variant: TrayIconVariant::Normal,
+            indicator: indicator::Indicator::new(),
+            preview: None,
         })
     }
 }
 
 impl TrayCommandSource for WindowsTrayCommandSource {
+    fn tray_locale(&self) -> crate::settings::UiLocale {
+        self.locale
+    }
+
+    fn set_tray_locale(&mut self, locale: crate::settings::UiLocale) {
+        self.locale = locale;
+    }
+
     fn attach_desktop(&mut self, desktop: crate::tray::desktop::DesktopHandle) {
         if let Some(pending) = self.pending_window.take() {
             let result = match pending {
@@ -97,10 +110,26 @@ impl TrayCommandSource for WindowsTrayCommandSource {
         self.foreground.available()
     }
 
+    fn capture_panel_will_show_result(&self) -> bool {
+        self.desktop
+            .as_ref()
+            .is_some_and(crate::tray::desktop::DesktopHandle::capture_panel_will_show_result)
+    }
+
     fn finish_capture_dispatch(&mut self, accepted: bool) {
         if !accepted && let Some(desktop) = &self.desktop {
             let _ = desktop.restore_capture();
         }
+    }
+
+    fn prepare_selected_window(&mut self) -> Result<(), TrayRuntimeError> {
+        // A pinned window needs no focus change. The previous foreground can be unrelated.
+        if let Some(desktop) = &self.desktop {
+            desktop
+                .hide_for_capture()
+                .map_err(|_| TrayRuntimeError::RenderFailed)?;
+        }
+        foreground::settle().map_err(|_| TrayRuntimeError::RenderFailed)
     }
 
     fn prepare_capture(
@@ -140,7 +169,11 @@ impl TrayCommandSource for WindowsTrayCommandSource {
     ) -> Result<(), TrayRuntimeError> {
         self.menu =
             Some(WindowsTrayMenu::from_plan(plan).map_err(|_| TrayRuntimeError::RenderFailed)?);
-        if self.icon.is_none() {
+        let tooltip = self.indicator.target(icon_variant, tooltip);
+        if let Some(icon) = self.icon.as_ref() {
+            icon.update_tooltip(tooltip)
+                .map_err(|_| TrayRuntimeError::RenderFailed)?;
+        } else {
             let icon =
                 load_resource_icon(icon_variant).map_err(|_| TrayRuntimeError::RenderFailed)?;
             let tray_window = WindowsTrayWindow::new(self.window.handle())
@@ -154,21 +187,30 @@ impl TrayCommandSource for WindowsTrayCommandSource {
             )
             .map_err(|_| TrayRuntimeError::RenderFailed)?;
             self.icon = Some(tray_icon);
-        } else if self.icon_variant != icon_variant {
-            let icon =
-                load_resource_icon(icon_variant).map_err(|_| TrayRuntimeError::RenderFailed)?;
-            self.icon
-                .as_mut()
-                .ok_or(TrayRuntimeError::RenderFailed)?
-                .update_icon(icon, tooltip)
-                .map_err(|_| TrayRuntimeError::RenderFailed)?;
-        } else if let Some(icon) = self.icon.as_ref() {
-            icon.update_tooltip(tooltip)
-                .map_err(|_| TrayRuntimeError::RenderFailed)?;
         }
-        tooltip.clone_into(&mut self.tooltip);
-        self.icon_variant = icon_variant;
         Ok(())
+    }
+
+    fn open_camera_preview(
+        &mut self,
+        rx: super::source::PreviewFrames,
+    ) -> Result<(), TrayRuntimeError> {
+        self.preview = Some(preview::Preview::open(rx)?);
+        Ok(())
+    }
+
+    fn refresh_camera_preview(&mut self, active: bool) {
+        if let Some(preview) = self.preview.as_mut()
+            && !preview.tick(active)
+        {
+            self.preview = None;
+        }
+    }
+
+    fn refresh_recording_icon(&mut self, seconds: u64, session: u64) {
+        if let Some(icon) = self.icon.as_mut() {
+            self.indicator.refresh(icon, seconds, session);
+        }
     }
 
     fn drain_events(&mut self) -> Result<Vec<TrayRuntimeEvent>, TrayRuntimeError> {
@@ -186,7 +228,7 @@ impl TrayCommandSource for WindowsTrayCommandSource {
             }
             if message.message == self.taskbar_created_message {
                 if let Some(icon) = self.icon.as_mut() {
-                    icon.restore_after_taskbar_restart(&self.tooltip)
+                    icon.restore_after_taskbar_restart(&self.indicator.tooltip)
                         .map_err(|_| TrayRuntimeError::PollFailed)?;
                 }
             } else {
@@ -206,7 +248,9 @@ impl TrayCommandSource for WindowsTrayCommandSource {
         let Some(icon) = self.icon.as_ref() else {
             return Err(TrayRuntimeError::RenderFailed);
         };
-        icon.show_notice(kind)
+        let copy = crate::tray::localization::Localizer::for_locale(self.locale)
+            .map_err(|_| TrayRuntimeError::RenderFailed)?;
+        icon.show_notice(kind, &copy, &self.indicator.tooltip)
             .map_err(|_| TrayRuntimeError::RenderFailed)
     }
 
@@ -215,6 +259,45 @@ impl TrayCommandSource for WindowsTrayCommandSource {
             crate::tray::desktop::prompts::PromptContent::QuitRecording,
             std::time::Duration::from_secs(30),
         ) == Some(1))
+    }
+
+    fn open_capture_panel(&mut self) -> Result<(), TrayRuntimeError> {
+        if let Some(desktop) = &self.desktop {
+            desktop
+                .show_capture()
+                .map_err(|_| TrayRuntimeError::RenderFailed)
+        } else {
+            self.pending_window = Some(PendingWindow::Capture);
+            Ok(())
+        }
+    }
+
+    fn open_results(&mut self) -> Result<(), TrayRuntimeError> {
+        self.desktop
+            .as_ref()
+            .ok_or(TrayRuntimeError::RenderFailed)?
+            .show_result(true)
+            .map_err(|_| TrayRuntimeError::RenderFailed)
+    }
+
+    fn request_recording_discard(
+        &mut self,
+    ) -> Result<std::sync::mpsc::Receiver<Option<u8>>, TrayRuntimeError> {
+        let desktop = self.desktop.clone().ok_or(TrayRuntimeError::RenderFailed)?;
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        // The tray must keep admitting Stop while the user decides. The worker
+        // reserves one request until this bounded prompt returns.
+        std::thread::Builder::new()
+            .name("tray-discard".to_owned())
+            .spawn(move || {
+                let answer = desktop.prompt(
+                    crate::tray::desktop::prompts::PromptContent::DiscardRecording,
+                    std::time::Duration::from_secs(30),
+                );
+                let _ = sender.try_send(answer);
+            })
+            .map_err(|_| TrayRuntimeError::RenderFailed)?;
+        Ok(receiver)
     }
 
     fn show_settings_window(
@@ -259,15 +342,7 @@ impl WindowsTrayCommandSource {
     ) -> Result<(), TrayRuntimeError> {
         if let Some(activation) = callbacks::take().and_then(tray_activation) {
             match activation {
-                TrayActivation::CapturePanel => {
-                    if let Some(desktop) = &self.desktop {
-                        desktop
-                            .show_capture()
-                            .map_err(|_| TrayRuntimeError::RenderFailed)?;
-                    } else {
-                        self.pending_window = Some(PendingWindow::Capture);
-                    }
-                }
+                TrayActivation::CapturePanel => self.open_capture_panel()?,
                 TrayActivation::ContextMenu => {
                     let command = popup::track_command(self.menu.as_ref(), self.window.handle());
                     callbacks::discard();

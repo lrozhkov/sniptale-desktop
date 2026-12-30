@@ -26,6 +26,7 @@ pub(crate) enum SettingsRequest {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SettingsSnapshot {
+    pub(crate) build_label: &'static str,
     pub(crate) profile_revision: u64,
     pub(crate) selected_folder: Option<String>,
     pub(crate) draft: ManualProfileDraftView,

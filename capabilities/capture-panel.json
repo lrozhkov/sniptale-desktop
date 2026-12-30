@@ -9,11 +9,13 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-desktop-capture-snapshot",
+    "allow-desktop-pending-count",
     "allow-desktop-capture-command",
     "allow-desktop-preferences-snapshot",
     "allow-desktop-close-panel",
     "allow-desktop-drag-panel",
     "allow-desktop-open-settings",
+    "allow-desktop-open-results",
     "allow-desktop-panel-frame"
   ]
 }

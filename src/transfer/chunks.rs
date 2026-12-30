@@ -40,6 +40,18 @@ pub(crate) struct EncodedChunk {
     pub(crate) base64: String,
 }
 
+#[cfg(any(windows, test))]
+impl EncodedChunk {
+    /// Validate the complete block at the native host before the final write.
+    pub(crate) fn matches_content(&self) -> bool {
+        (1..=CHUNK_RAW_BYTES).contains(&self.raw_bytes)
+            && self.base64.len() as u64 == self.raw_bytes.div_ceil(3) * 4
+            && STANDARD.decode(self.base64.as_bytes()).is_ok_and(|bytes| {
+                bytes.len() as u64 == self.raw_bytes && sha256_hex(&bytes) == self.chunk_sha256
+            })
+    }
+}
+
 pub(crate) fn raw_chunk_limit() -> Result<usize, TransferError> {
     usize::try_from(CHUNK_RAW_BYTES).map_err(|_| TransferError::InvalidLimit)
 }

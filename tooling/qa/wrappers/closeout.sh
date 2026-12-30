@@ -46,6 +46,9 @@ plan="$(python3 -m tooling.qa.runtime.cli plan)"
 if [[ " $plan " == *" rust "* ]]; then ensure_rust_env; fi
 if qa_assert_state checkpoint >/dev/null 2>&1; then
   printf 'Reusing matching successful checkpoint.\n'
+  if [[ " $plan " == *" dependencies "* ]]; then
+    qa_step "fresh development environment audit" tooling/qa/wrappers/environment-audit.sh --local-dependencies
+  fi
 else
   qa_step "checkpoint" "$checkpoint_wrapper"
 fi

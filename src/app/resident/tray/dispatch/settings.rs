@@ -370,26 +370,34 @@ fn desktop_settings_snapshot(
         .browser_targets()
         .map_err(|_| DesktopError::Unavailable)?;
     Ok(SettingsSnapshot {
+        build_label: env!("DESKTOP_BUILD_LABEL"),
         profile_revision: profile.revision(),
         selected_folder: None,
         delivery: BrowserDelivery {
             targets: registry
-                .targets()
-                .iter()
-                .map(|target| BrowserDestination {
-                    id: target.id.clone(),
-                    label: target.label(),
-                })
+                .destinations()
+                .map(|(id, label)| BrowserDestination { id, label })
                 .collect(),
             target_id: registry.default_target_id().map(str::to_owned),
             ask_after_capture: registry.ask_after_capture(),
         },
         draft: model.manual_view().unwrap_or_else(|| {
-            crate::settings::ManualProfileDraft::with_defaults(
+            use crate::settings::ManualAudioSource;
+            let mut first = crate::settings::ManualProfileDraft::with_defaults(
                 "manual-destination".to_owned(),
                 String::new(),
             )
-            .view()
+            .view();
+            let available = |mode| {
+                presentation
+                    .audio_sources()
+                    .iter()
+                    .any(|option| option.source() == mode && option.available())
+            };
+            if !available(first.audio_source_mode) && available(ManualAudioSource::System) {
+                first.audio_source_mode = ManualAudioSource::System;
+            }
+            first
         }),
         microphones: presentation
             .microphones()

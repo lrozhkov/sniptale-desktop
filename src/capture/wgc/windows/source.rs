@@ -2,6 +2,9 @@
 #![allow(unsafe_code)]
 
 mod desktop;
+pub(super) mod outline;
+mod placement;
+pub(in crate::capture::wgc) mod selection;
 
 use windows::{
     Graphics::Capture::GraphicsCaptureItem,
@@ -25,10 +28,11 @@ use super::super::super::{
 
 use self::desktop::{active_window, cursor_position, enumerate_monitors};
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum CaptureItemSource {
     Monitor(HMONITOR),
-    Window(HWND),
+    Window(HWND, Option<desktop::Identity>),
+    Selected(GraphicsCaptureItem, desktop::Identity),
 }
 
 #[derive(Clone)]
@@ -38,7 +42,7 @@ pub(super) struct CaptureTargets {
     pub(super) items: Vec<CaptureTarget>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct CaptureTarget {
     source: CaptureItemSource,
     pub(super) bounds: PhysicalRect,
@@ -92,9 +96,10 @@ impl CaptureTarget {
         // SAFETY: The handles come from user32 monitor/window queries in this adapter and are used
         // immediately to create WinRT capture items; raw handles never leave the capture owner.
         unsafe {
-            match self.source {
-                CaptureItemSource::Monitor(monitor) => interop.CreateForMonitor(monitor),
-                CaptureItemSource::Window(window) => interop.CreateForWindow(window),
+            match &self.source {
+                CaptureItemSource::Monitor(monitor) => interop.CreateForMonitor(*monitor),
+                CaptureItemSource::Window(window, _) => interop.CreateForWindow(*window),
+                CaptureItemSource::Selected(item, _) => Ok(item.clone()),
             }
         }
         .map_err(|_| ScreenshotCaptureError::CaptureUnavailable)
@@ -170,7 +175,10 @@ impl NativeSourceSnapshot {
             capture_bounds: source.bounds,
             output_bounds: source.bounds,
             items: vec![CaptureTarget {
-                source: CaptureItemSource::Window(window.handle),
+                source: CaptureItemSource::Window(
+                    window.handle,
+                    desktop::Identity::from_window(window.handle),
+                ),
                 bounds: source.bounds,
             }],
         })

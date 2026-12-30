@@ -28,6 +28,9 @@ where
             return Err(RecordingRuntimeError::InvalidState);
         }
         let controller_lease_id = request.delivery_session.controller_lease_id.as_deref();
+        if self.active_set.is_some() && controller_lease_id.is_some() {
+            return Err(RecordingRuntimeError::InvalidState);
+        }
         if matches!(self.delivery_route, Some(DeliveryRoute::ExtensionTransfer))
             && controller_lease_id.is_none()
         {
@@ -49,7 +52,13 @@ where
                 self.session = previous_session;
                 return Err(error);
             }
-            if let Err(error) = self.transfer_store.discard_recording(&request.recording_id) {
+            let group_cleanup = self
+                .active_set
+                .take()
+                .map(super::super::transfer_store::ActiveSet::cancel);
+            if group_cleanup.is_none()
+                && let Err(error) = self.transfer_store.discard_recording(&request.recording_id)
+            {
                 self.session = previous_session;
                 return Err(error.into());
             }
@@ -58,6 +67,7 @@ where
                     .cancel_recording(&request.recording_id, observed_monotonic_ns);
             }
             self.reset();
+            group_cleanup.transpose()?;
             return Ok(Vec::new());
         }
 

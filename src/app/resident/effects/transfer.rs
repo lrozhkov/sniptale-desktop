@@ -39,12 +39,28 @@ impl AgentSideEffects {
             .map(|items| {
                 items
                     .into_iter()
-                    .filter(|item| {
-                        self.browser_media_visible(
-                            &item.capture_id,
-                            crate::transfer::browser_delivery::BrowserMediaKind::Screenshot,
-                            item.delivery_route.as_ref(),
-                        )
+                    .filter_map(|mut item| {
+                        if item.review == Some(crate::capture::ScreenshotReview::SaveLocal)
+                            || !self.browser_media_visible(
+                                &item.capture_id,
+                                crate::transfer::browser_delivery::BrowserMediaKind::Screenshot,
+                                item.delivery_route.as_ref(),
+                            )
+                        {
+                            return None;
+                        }
+                        if item.review.is_some() {
+                            let (target, open_editor) = self
+                                .assignment_store()
+                                .ok()?
+                                .screenshot_intent(&item.capture_id)
+                                .ok()??;
+                            if self.browser_target_id.as_ref() != Some(&target) {
+                                return None;
+                            }
+                            item.open_editor = open_editor;
+                        }
+                        Some(item)
                     })
                     .collect()
             })

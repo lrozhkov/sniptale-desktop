@@ -73,7 +73,7 @@ pub(crate) fn run_agent_pipe_session_with_effects_and_events<P>(
     pipe: P,
     auth: &mut PipeServerAuth,
     config: &AgentPipeSessionConfig,
-    effects: &mut impl NativeHostSideEffects,
+    effects: &mut (impl NativeHostSideEffects + Send),
     events: Receiver<AgentOutboundEvent>,
 ) -> Result<(), AgentPipeSessionError>
 where
@@ -94,7 +94,7 @@ pub(crate) fn run_agent_pipe_session_with_effects_events_and_state<P>(
     pipe: P,
     auth: &mut PipeServerAuth,
     config: &AgentPipeSessionConfig,
-    effects: &mut impl NativeHostSideEffects,
+    effects: &mut (impl NativeHostSideEffects + Send),
     events: Receiver<AgentOutboundEvent>,
     shared_state: NativeHostSharedState,
 ) -> Result<(), AgentPipeSessionError>
@@ -117,7 +117,7 @@ pub(crate) fn run_agent_pipe_session_with_effects_events_state_and_log<P>(
     pipe: P,
     auth: &mut PipeServerAuth,
     config: &AgentPipeSessionConfig,
-    effects: &mut impl NativeHostSideEffects,
+    effects: &mut (impl NativeHostSideEffects + Send),
     events: Receiver<AgentOutboundEvent>,
     shared_state: NativeHostSharedState,
     log: Option<&AgentPipeSessionLogSink>,
@@ -153,7 +153,7 @@ pub(crate) fn run_agent_pipe_session_with_effects_events_shared_auth_state_log_a
     pipe: P,
     auth: &Arc<Mutex<PipeServerAuth>>,
     config: &AgentPipeSessionConfig,
-    effects: &mut impl NativeHostSideEffects,
+    effects: &mut (impl NativeHostSideEffects + Send),
     events: Receiver<AgentOutboundEvent>,
     shared_state: NativeHostSharedState,
     runtime: &AgentPipeSessionRuntime<'_>,

@@ -4,7 +4,7 @@
 use super::plan::RecordingRuntimePlan;
 use crate::{
     audio::{PcmFormat, runtime_audio_endpoints},
-    capture::{ScreenshotCaptureError, recording_source_bounds},
+    capture::{PreparedWindow, ScreenshotCaptureError, recording_source_bounds},
     recording::{
         RecordingStartRequest,
         encoder::EncoderCapabilities,
@@ -25,21 +25,58 @@ const DEFAULT_AUDIO_FORMAT: PcmFormat = PcmFormat {
 
 pub(super) fn windows_recording_runtime_plan(
     request: &RecordingStartRequest,
+    window: Option<&PreparedWindow>,
 ) -> Result<RecordingRuntimePlan, RecordingRuntimeError> {
-    preflight_recording_start(request, &windows_preflight_facts(request)?)
+    preflight_recording_start(request, &windows_preflight_facts(request, window)?)
 }
 
 fn windows_preflight_facts(
     request: &RecordingStartRequest,
+    window: Option<&PreparedWindow>,
 ) -> Result<RecordingPreflightFacts, RecordingRuntimeError> {
-    let source = recording_source_bounds(&request.source).map_err(source_error)?;
-    let encoder = video_encoder_availability();
-    Ok(RecordingPreflightFacts {
-        source: RecordingSourceGeometry {
+    let source = match window {
+        Some(window) => window.bounds(),
+        None => recording_source_bounds(&request.source).map_err(source_error)?,
+    };
+    Ok(facts(
+        request,
+        RecordingSourceGeometry {
             width: source.width,
             height: source.height,
         },
-        audio_endpoints: runtime_audio_endpoints(),
+    ))
+}
+
+pub(super) fn camera_plan(
+    request: &RecordingStartRequest,
+    mode: crate::recording::source_set::CameraMode,
+) -> Result<RecordingRuntimePlan, RecordingRuntimeError> {
+    if request.audio_levels.is_some() || !mode.valid() {
+        return Err(RecordingRuntimeError::UnsupportedMode);
+    }
+    let source = RecordingSourceGeometry {
+        width: mode.width,
+        height: mode.height,
+    };
+    let plan = preflight_recording_start(request, &facts(request, source))?;
+    if plan.encoder.fps != mode.fps {
+        return Err(RecordingRuntimeError::UnsupportedMode);
+    }
+    Ok(plan)
+}
+
+fn facts(
+    request: &RecordingStartRequest,
+    source: RecordingSourceGeometry,
+) -> RecordingPreflightFacts {
+    let encoder = video_encoder_availability();
+    RecordingPreflightFacts {
+        source,
+        audio_endpoints: if request.audio_levels.is_some() {
+            runtime_audio_endpoints()
+        } else {
+            Vec::new()
+        },
         audio_facts: default_audio_facts(),
         encoder_capabilities: EncoderCapabilities {
             max_width: 7680,
@@ -54,7 +91,7 @@ fn windows_preflight_facts(
             max_height: 4320,
             hardware_encoder_available: encoder.h264_hardware_available,
         },
-    })
+    }
 }
 
 const fn default_audio_facts() -> RecordingAudioFacts {

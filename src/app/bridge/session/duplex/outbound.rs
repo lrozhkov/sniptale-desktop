@@ -12,10 +12,11 @@ use std::{
 
 use crate::app::{
     resident::{AgentOutboundEvent, control::session_epoch::ExtensionSessionEpoch},
-    responses::NativeHostSession,
+    responses::NativeHostSideEffects,
 };
 
 use super::{
+    authenticated::Connection,
     events::responses_for_agent_event,
     logging::{AgentPipeSessionLogSink, log_pipe_session_event, response_type_summary},
     writer::write_response_batch_with_log,
@@ -24,66 +25,81 @@ use crate::app::bridge::session::AgentPipeSessionError;
 
 const OUTBOUND_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
-pub(super) fn run_outbound_event_forwarder<W>(
+pub(super) fn run_outbound_event_forwarder(
     events: &Receiver<AgentOutboundEvent>,
-    session: &Arc<Mutex<NativeHostSession>>,
-    writer: &Arc<Mutex<W>>,
+    connection: &Mutex<Connection<'_, impl Write, impl NativeHostSideEffects>>,
     running: &Arc<AtomicBool>,
     error: &Arc<Mutex<Option<AgentPipeSessionError>>>,
     log: Option<&AgentPipeSessionLogSink>,
     mode_epoch: Option<&ExtensionSessionEpoch>,
-) where
-    W: Write + Send,
-{
+) {
+    let settings = connection
+        .lock()
+        .ok()
+        .and_then(|state| state.session.delivery_settings().cloned());
+    let mut revision = 0;
     while running.load(Ordering::Acquire) {
-        match events.recv_timeout(OUTBOUND_POLL_INTERVAL) {
-            Ok(event) => {
-                log_pipe_session_event(
-                    log,
-                    "outbound-event-received",
-                    "resident pipe outbound event received",
-                    None,
-                );
-                if !write_outbound_event(event, session, writer, error, log, mode_epoch) {
-                    break;
-                }
-            }
-            Err(RecvTimeoutError::Timeout) => {}
+        let event = match events.recv_timeout(OUTBOUND_POLL_INTERVAL) {
+            Ok(event) => Some(event),
+            Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => break,
+        };
+        // An idle delivery poll only loads an atomic. Do not contend with an
+        // incoming frame or hold a lock while waiting for the producer.
+        let next = settings
+            .as_ref()
+            .map_or(0, crate::settings::ActiveSettings::delivery_revision);
+        if event.is_none() {
+            if next == revision {
+                continue;
+            }
+            revision = next;
+        }
+        let result = forward(event, connection, log, mode_epoch);
+        if let Err(failure) = result {
+            if let Ok(mut slot) = error.lock() {
+                *slot = Some(failure);
+            }
+            break;
         }
     }
 }
 
-fn write_outbound_event<W>(
-    event: AgentOutboundEvent,
-    session: &Arc<Mutex<NativeHostSession>>,
-    writer: &Arc<Mutex<W>>,
-    error: &Arc<Mutex<Option<AgentPipeSessionError>>>,
+fn forward(
+    event: Option<AgentOutboundEvent>,
+    connection: &Mutex<Connection<'_, impl Write, impl NativeHostSideEffects>>,
     log: Option<&AgentPipeSessionLogSink>,
     mode_epoch: Option<&ExtensionSessionEpoch>,
-) -> bool
-where
-    W: Write + Send,
-{
+) -> Result<(), AgentPipeSessionError> {
+    let mut state = connection
+        .lock()
+        .map_err(|_| AgentPipeSessionError::ResponseQueueClosed)?;
+    let Connection {
+        session, effects, ..
+    } = &mut *state;
+    if mode_epoch.is_some_and(|gate| !gate.remains_current()) {
+        return Err(AgentPipeSessionError::ModeEpochChanged);
+    }
     let completion = match &event {
-        AgentOutboundEvent::ConnectionClosed(receipt) => Some(receipt.clone()),
+        Some(AgentOutboundEvent::ConnectionClosed(receipt)) => Some(receipt.clone()),
         _ => None,
     };
-    if mode_epoch.is_some_and(|gate| !gate.remains_current()) {
-        if let Ok(mut slot) = error.lock() {
-            *slot = Some(AgentPipeSessionError::ModeEpochChanged);
-        }
-        return false;
-    }
-    let responses = match session.lock() {
-        Ok(mut session) => responses_for_agent_event(&mut session, event),
-        Err(_) => Vec::new(),
+    let responses = if let Some(event) = event {
+        log_pipe_session_event(
+            log,
+            "outbound-event-received",
+            "resident pipe outbound event received",
+            None,
+        );
+        responses_for_agent_event(session, event)
+    } else {
+        session.delivery_ready(*effects)
     };
     if responses.is_empty() {
         if let Some(receipt) = completion {
             receipt.acknowledge();
         }
-        return true;
+        return Ok(());
     }
     let response_count = responses.len();
     let response_types = response_type_summary(&responses);
@@ -91,16 +107,10 @@ where
         "resident pipe starting outbound response write responseCount={response_count} responseTypes={response_types}"
     );
     log_pipe_session_event(log, "outbound-write-start", &message, None);
-    let write_result = match writer.lock() {
-        Ok(mut writer) => write_response_batch_with_log(&mut *writer, responses, log),
-        Err(_) => Err(AgentPipeSessionError::ResponseQueueClosed),
-    };
-    if let Err(write_error) = write_result {
-        if let Ok(mut slot) = error.lock() {
-            *slot = Some(write_error);
-        }
-        return false;
+    if mode_epoch.is_some_and(|gate| !gate.remains_current()) {
+        return Err(AgentPipeSessionError::ModeEpochChanged);
     }
+    write_response_batch_with_log(&mut state, responses, log)?;
     if let Some(receipt) = completion {
         receipt.acknowledge();
     }
@@ -108,5 +118,8 @@ where
         "resident pipe wrote outbound response batch responseCount={response_count} responseTypes={response_types}"
     );
     log_pipe_session_event(log, "outbound-response-written", &message, None);
-    true
+    Ok(())
 }
+
+#[cfg(test)]
+mod tests;

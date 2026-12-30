@@ -155,6 +155,7 @@ fn run_worker_thread(
             capture_command_sender: senders.capture,
             recording_command_sender: senders.recording,
             tray_connection: senders.tray_connection,
+            render_recording: senders.tray_recording,
             active_settings: context.active_settings,
             agent_events: context.agent_events,
             log,
@@ -181,7 +182,7 @@ fn run_core_worker(
             command_receiver,
             service.as_ref(),
             senders.tray.as_ref(),
-            Some(&context.agent_events.desktop),
+            Some(&context.agent_events),
         );
         return true;
     }

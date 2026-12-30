@@ -367,6 +367,60 @@ fn recording_progress_ticks_are_rate_limited_and_state_changes_emit()
 }
 
 #[test]
+fn closed_window_finishes_once_even_when_paused() -> Result<(), RecordingRuntimeError> {
+    struct Closed;
+    impl RecordingRuntime for Closed {
+        fn source_ended(&self) -> bool {
+            true
+        }
+        fn start_recording(
+            &mut self,
+            req: RecordingRuntimeStartRequest<'_>,
+        ) -> Result<StartedRecordingRuntime, RecordingRuntimeError> {
+            FakeRecordingRuntime.start_recording(req)
+        }
+        fn stop_recording(
+            &mut self,
+            req: RecordingRuntimeStopRequest<'_>,
+        ) -> Result<FinalizedRecordingArtifact, RecordingRuntimeError> {
+            FakeRecordingRuntime.stop_recording(req)
+        }
+        fn pause_recording(&mut self, id: &str) -> Result<(), RecordingRuntimeError> {
+            FakeRecordingRuntime.pause_recording(id)
+        }
+        fn resume_recording(&mut self, id: &str) -> Result<(), RecordingRuntimeError> {
+            FakeRecordingRuntime.resume_recording(id)
+        }
+        fn cancel_recording(&mut self, id: &str) -> Result<(), RecordingRuntimeError> {
+            FakeRecordingRuntime.cancel_recording(id)
+        }
+    }
+    for paused in [false, true] {
+        let temp = tempfile::tempdir().map_err(|_| RecordingRuntimeError::TransferState)?;
+        let mut service = recording_lifecycle_service(temp.path(), Closed)?;
+        service.start_recording(
+            &recording_start_command(VideoMode::ActiveWindow),
+            RecordingStartPolicy::default(),
+        )?;
+        if paused {
+            service.control_recording(&recording_control_command(
+                crate::protocol::RecordingControl::Pause,
+                COMMAND_1_RECORDING_ID,
+                6_000,
+            ))?;
+        }
+        let messages = service.progress_tick(if paused { 6_800 } else { 6_000 })?;
+        let Some(RecordingCommandEvent::Stopped(stopped)) = messages.last() else {
+            return Err(RecordingRuntimeError::InvalidState);
+        };
+        assert_eq!(stopped.pending.duration_ms, 2_000);
+        assert_eq!(stopped.pending.total_bytes, 11);
+        assert_eq!(service.progress_tick(7_000)?, []);
+    }
+    Ok(())
+}
+
+#[test]
 fn recording_progress_tick_finalizes_at_start_policy_duration_cap()
 -> Result<(), RecordingRuntimeError> {
     let temp = tempfile::tempdir().map_err(|_| RecordingRuntimeError::TransferState)?;
@@ -623,6 +677,85 @@ fn recording_lifecycle_service_notifies_telemetry_cancel_without_snapshot()
 }
 
 #[test]
+fn video_only_plan_has_no_audio_dependency_or_stream() -> Result<(), String> {
+    let mut command = recording_start_command(VideoMode::Screen);
+    command.audio_levels = None;
+    let plan = plan_recording_runtime(
+        &command,
+        RecordingSourceGeometry {
+            width: 1920,
+            height: 1080,
+        },
+        &[],
+        recording_audio_facts(),
+        encoder_capabilities(),
+        recording_quality_limits(),
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    assert!(plan.audio.is_none());
+    let sink = build_mp4_sink_writer_plan(plan.encoder, None).map_err(|e| format!("{e:?}"))?;
+    assert!(sink.audio.is_none());
+    assert_eq!(sink.video.width, 1920);
+    Ok(())
+}
+
+#[test]
+fn video_only_requires_manual_desktop_delivery_without_a_lease_or_input()
+-> Result<(), RecordingRuntimeError> {
+    let temp = tempfile::tempdir().map_err(|_| RecordingRuntimeError::TransferState)?;
+    let mut service = RecordingLifecycleService::new_with_test_inputs_and_telemetry(
+        recording_transfer_store(temp.path())?,
+        FakeRecordingRuntime,
+        SharedLifecycleTelemetry::default(),
+        sufficient_disk_space_probe,
+        TestRecordingMonotonicClock::fixed(fixed_monotonic_ns),
+    );
+    let mut command = recording_start_command(VideoMode::Screen);
+    command.audio_levels = None;
+    assert!(matches!(
+        service.start_recording(&command, RecordingStartPolicy::default()),
+        Err(RecordingRuntimeError::UnsupportedMode)
+    ));
+    command.authority = OperationAuthority::Manual {
+        profile_revision: "1".into(),
+    };
+    command.delivery_route = DeliveryRoute::DesktopDelivery {
+        asset_job_id: "job".into(),
+        target_id: Some("a".repeat(64)),
+        ask_after_capture: false,
+    };
+    assert!(matches!(
+        service.start_recording(&command, RecordingStartPolicy::default()),
+        Err(RecordingRuntimeError::UnsupportedMode)
+    ));
+    command.delivery_session.controller_lease_id = None;
+    command.source.microphone_device_id = Some("old".into());
+    assert!(matches!(
+        service.start_recording(&command, RecordingStartPolicy::default()),
+        Err(RecordingRuntimeError::UnsupportedMode)
+    ));
+    command.source.microphone_device_id = None;
+    service.start_recording(&command, RecordingStartPolicy::default())?;
+    let mut stop = recording_control_command(
+        crate::protocol::RecordingControl::Stop,
+        COMMAND_1_RECORDING_ID,
+        6_000,
+    );
+    stop.delivery_session.controller_lease_id = None;
+    assert!(matches!(
+        service.control_recording(&stop)?.last(),
+        Some(RecordingCommandEvent::ManualFinalized(_))
+    ));
+    let store = recording_transfer_store(temp.path())?;
+    let mut reader = store.manual_asset_reader(COMMAND_1_RECORDING_ID, "job")?;
+    assert!(matches!(
+        reader.read_next_plaintext(64),
+        Ok(Some(bytes)) if bytes == b"hello world"
+    ));
+    Ok(())
+}
+
+#[test]
 fn recording_runtime_plan_uses_source_audio_and_encoder_facts()
 -> Result<(), RecordingRuntimePlanError> {
     let command = recording_start_command(VideoMode::Screen);
@@ -639,14 +772,22 @@ fn recording_runtime_plan_uses_source_audio_and_encoder_facts()
     )?;
 
     assert_eq!(
-        plan.audio_selection
-            .microphone
+        plan.audio
             .as_ref()
+            .and_then(|audio| audio.selection.microphone.as_ref())
             .map(|mic| mic.stable_id.as_str()),
         Some("mic-default")
     );
-    assert!(plan.mix.microphone.is_some());
-    assert!(plan.mix.system_loopback.is_some());
+    assert!(
+        plan.audio
+            .as_ref()
+            .is_some_and(|audio| audio.mix.microphone.is_some())
+    );
+    assert!(
+        plan.audio
+            .as_ref()
+            .is_some_and(|audio| audio.mix.system_loopback.is_some())
+    );
     assert_eq!(plan.encoder.width, 1920);
     assert_eq!(plan.encoder.height, 1080);
     assert_eq!(plan.encoder.fps, 30);
@@ -741,8 +882,16 @@ fn recording_preflight_returns_plan_for_supported_facts() -> Result<(), Recordin
 
     assert_eq!(plan.source.width, 1920);
     assert_eq!(plan.encoder.fps, 30);
-    assert!(plan.mix.microphone.is_some());
-    assert!(plan.mix.system_loopback.is_some());
+    assert!(
+        plan.audio
+            .as_ref()
+            .is_some_and(|audio| audio.mix.microphone.is_some())
+    );
+    assert!(
+        plan.audio
+            .as_ref()
+            .is_some_and(|audio| audio.mix.system_loopback.is_some())
+    );
     Ok(())
 }
 
@@ -887,6 +1036,7 @@ fn unsupported_recording_runtime_fails_closed() -> Result<(), RecordingRuntimeEr
         runtime.start_recording(RecordingRuntimeStartRequest {
             request: &command,
             recording_id: COMMAND_1_RECORDING_ID,
+            additional: &[],
             media_path: &media_path,
         }),
         Err(RecordingRuntimeError::RuntimeUnavailable)

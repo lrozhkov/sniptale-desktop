@@ -3,6 +3,18 @@
 use super::super::{ActiveSettings, BrowserTarget, BrowserTargetError, BrowserTargetRegistry};
 
 impl ActiveSettings {
+    /// Coalescing hint only. The session still checks the live lease and reads
+    /// the durable assignments before it can announce anything to the browser.
+    pub(crate) fn delivery_revision(&self) -> u64 {
+        self.delivery_revision
+            .load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    pub(crate) fn notify_delivery(&self) {
+        self.delivery_revision
+            .fetch_add(1, std::sync::atomic::Ordering::Release);
+    }
+
     pub(crate) fn activate_browser_delivery(
         &self,
         target_id: &str,
@@ -10,7 +22,9 @@ impl ActiveSettings {
         self.browser_targets
             .lock()
             .map_err(|_| BrowserTargetError::Io)?
-            .activate_delivery(target_id)
+            .activate_delivery(target_id)?;
+        self.notify_delivery();
+        Ok(())
     }
     pub(crate) fn with_browser_target_store(
         mut self,
@@ -48,6 +62,8 @@ impl ActiveSettings {
         self.browser_targets
             .lock()
             .map_err(|_| BrowserTargetError::Io)?
-            .select(target_id, ask_after_capture)
+            .select(target_id, ask_after_capture)?;
+        self.notify_delivery();
+        Ok(())
     }
 }

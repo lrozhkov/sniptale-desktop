@@ -55,11 +55,14 @@ pub(crate) struct ManualWorkerSenders {
 }
 
 impl ManualWorkerSenders {
-    pub(super) fn recover_pending_assets(&self) -> Result<(), ()> {
+    pub(super) fn recover_pending_assets(
+        &self,
+        one: Option<super::super::RecoveryRequest>,
+    ) -> Result<(), ()> {
         self.assets
             .as_ref()
             .ok_or(())?
-            .try_send(WorkerCommand::RecoverPendingAssets)
+            .try_send(WorkerCommand::RecoverPendingAssets(one))
             .map_err(|_| ())
     }
     pub(crate) fn new(

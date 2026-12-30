@@ -32,13 +32,17 @@ impl std::fmt::Debug for DesktopSession {
 }
 
 impl DesktopSession {
+    pub(in crate::app::resident) fn show_result(&self, focus: bool) {
+        let _ = self.handle.show_result(focus);
+    }
     pub(crate) fn pump(&self, source: &mut impl crate::tray::TrayCommandSource) {
         source.attach_desktop(self.handle.clone());
         self.backend
             .observe_window_available(source.capture_window_available());
-        let _ = self
-            .backend
-            .flush_preferences_update(|value| self.handle.publish_preferences(value));
+        let _ = self.backend.flush_preferences_update(|value| {
+            source.set_tray_locale(value.locale);
+            self.handle.publish_preferences(value)
+        });
         let Ok(snapshot) = self.backend.snapshot() else {
             return;
         };

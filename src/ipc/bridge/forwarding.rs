@@ -9,8 +9,8 @@ use super::{
 use crate::{
     ipc::{read_payload, write_payload},
     protocol::{
-        EXTENSION_TO_HOST_MAX_MESSAGE_BYTES, HOST_TO_EXTENSION_MAX_MESSAGE_BYTES,
-        parse_wire_message, parse_wire_message_with_limit,
+        EXTENSION_TO_HOST_MAX_MESSAGE_BYTES, HOST_TO_EXTENSION_MAX_MESSAGE_BYTES, WireMessage,
+        parse_browser_message, parse_wire_message_with_limit, recording_set::ReadGrant,
     },
 };
 
@@ -23,7 +23,7 @@ pub(super) fn forward_browser_payload(
     agent_pipe: &mut (impl Read + Write),
     log: Option<&BridgeForwardLogSink>,
 ) -> Result<(), BridgeForwardError> {
-    let message = parse_wire_message(payload).map_err(BridgeForwardError::BrowserProtocol)?;
+    let message = parse_browser_message(payload).map_err(BridgeForwardError::BrowserProtocol)?;
     let message_type = wire_message_type(&message);
     let message = format!("native-host bridge received browser message type={message_type}");
     log_bridge_event(log, "browser-frame-received", &message);
@@ -45,7 +45,11 @@ pub(super) fn forward_browser_payloads_to_agent(
     while let Some(payload) = read_payload(browser_reader, EXTENSION_TO_HOST_MAX_MESSAGE_BYTES)
         .map_err(BridgeForwardError::BrowserFrame)?
     {
-        let message = parse_wire_message(&payload).map_err(BridgeForwardError::BrowserProtocol)?;
+        let message =
+            parse_browser_message(&payload).map_err(BridgeForwardError::BrowserProtocol)?;
+        if set_response(&message) || matches!(message, WireMessage::AppSetWithdraw(_)) {
+            return Err(BridgeForwardError::AttachmentRead);
+        }
         let message_type = wire_message_type(&message);
         let message = format!("native-host bridge received browser message type={message_type}");
         log_bridge_event(log, "browser-frame-received", &message);
@@ -113,10 +117,34 @@ fn forward_agent_response_batch_with_reader(
         let mut response_payload = read_payload(agent_reader, HOST_TO_EXTENSION_MAX_MESSAGE_BYTES)
             .map_err(BridgeForwardError::AgentFrame)?
             .ok_or(BridgeForwardError::AgentResponseMissing)?;
-        if parse_wire_message_with_limit(&response_payload, HOST_TO_EXTENSION_MAX_MESSAGE_BYTES)
-            .is_err()
+        match parse_wire_message_with_limit(&response_payload, HOST_TO_EXTENSION_MAX_MESSAGE_BYTES)
         {
-            response_payload = super::attachments::resolve_grant(&response_payload, reader)?;
+            Ok(raw) if set_response(&raw) => return Err(BridgeForwardError::AttachmentRead),
+            Ok(_) => {}
+            Err(_) => {
+                if let Some(grant) = ReadGrant::parse(&response_payload) {
+                    reader.forward_set(&grant, &mut |message| {
+                        if !grant.matches(message) {
+                            return Err(BridgeForwardError::AttachmentRead);
+                        }
+                        let payload = serde_json::to_vec(message)
+                            .map_err(|_| BridgeForwardError::AttachmentRead)?;
+                        parse_wire_message_with_limit(
+                            &payload,
+                            HOST_TO_EXTENSION_MAX_MESSAGE_BYTES,
+                        )
+                        .map_err(BridgeForwardError::AgentProtocol)?;
+                        write_payload(
+                            browser_writer,
+                            &payload,
+                            HOST_TO_EXTENSION_MAX_MESSAGE_BYTES,
+                        )
+                        .map_err(BridgeForwardError::BrowserFrame)
+                    })?;
+                    continue;
+                }
+                response_payload = super::attachments::resolve_grant(&response_payload, reader)?;
+            }
         }
         let message =
             parse_wire_message_with_limit(&response_payload, HOST_TO_EXTENSION_MAX_MESSAGE_BYTES)
@@ -134,4 +162,11 @@ fn forward_agent_response_batch_with_reader(
         log_bridge_event(log, "browser-frame-written", &message);
     }
     Ok(true)
+}
+
+fn set_response(value: &WireMessage) -> bool {
+    matches!(
+        value,
+        WireMessage::AppSetChunk(_) | WireMessage::AppSetHistory(_) | WireMessage::AppSetOffer(_)
+    )
 }

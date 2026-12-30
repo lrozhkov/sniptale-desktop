@@ -7,6 +7,7 @@ import './styles/components.css';
 import './styles/settings.css';
 import './styles/panel-window.css';
 import './styles/sandbox.css';
+import './styles/capture-result.css';
 
 const previous = import.meta.hot?.data.root as Root | undefined;
 const element = document.getElementById('root')!;

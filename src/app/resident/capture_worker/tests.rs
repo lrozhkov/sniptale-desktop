@@ -56,6 +56,47 @@ fn capture_worker_publishes_screenshot_start_event() -> Result<(), String> {
 }
 
 #[test]
+fn screenshot_review_completes_when_automatic_publication_is_unavailable() -> Result<(), String> {
+    use crate::tray::desktop::model::{CaptureOutcome, CapturePhase, CaptureQuality};
+
+    for ask_after_capture in [true, false] {
+        let mut request = screenshot_request();
+        request.authority = OperationAuthority::Manual {
+            profile_revision: "profile-1".to_owned(),
+        };
+        request.delivery_route = DeliveryRoute::DesktopDelivery {
+            asset_job_id: "asset-job-1".to_owned(),
+            target_id: None,
+            ask_after_capture,
+        };
+        let mut fake = FakeScreenshotRunner::success();
+        let events = fake.result.as_mut().map_err(|error| format!("{error:?}"))?;
+        let [ScreenshotCaptureEvent::Completed(completion)] = events.as_mut_slice() else {
+            return Err("expected one completed capture".to_owned());
+        };
+        completion.authority = request.authority.clone();
+        completion.delivery_route = request.delivery_route.clone();
+        let mut runner: Option<Box<dyn ScreenshotCaptureRunner>> = Some(Box::new(fake));
+        let events = AgentEventHub::default();
+        run_capture_command(&request, None, &mut runner, &events, None);
+        let snapshot = events
+            .desktop
+            .snapshot(
+                super::super::desktop::projection::tests::capabilities(),
+                CaptureQuality::Balanced,
+            )
+            .map_err(|error| format!("{error:?}"))?;
+        let expected = if ask_after_capture {
+            (CapturePhase::Complete, None)
+        } else {
+            (CapturePhase::Failed, Some(CaptureOutcome::SaveFailed))
+        };
+        assert_eq!((snapshot.phase, snapshot.outcome), expected);
+    }
+    Ok(())
+}
+
+#[test]
 fn capture_worker_publishes_unsupported_mode_failure() -> Result<(), String> {
     let (command_sender, command_receiver) = mpsc::sync_channel(1);
     let (event_sender, event_receiver) = mpsc::sync_channel(1);

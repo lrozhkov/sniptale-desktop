@@ -63,7 +63,13 @@ export function installInputInteractions(root: HTMLElement) {
     if (event.key === ' ' && cancelledSpace) { event.preventDefault(); cancelledSpace = false; }
     if (active?.key === event.key) finish();
   }, options);
-  document.addEventListener('focusout', (event) => { if (active?.button === event.target) finish(true); }, options);
+  document.addEventListener('focusout', (event) => {
+    if (!active || active.button !== event.target) return;
+    // A WebKit pointer press can return focus to the containing dialog or document.
+    // Cancel a keyboard press or an actual transfer to a different control.
+    const next = event.relatedTarget;
+    if (active.key || (next instanceof Element && !next.contains(active.button))) finish(true);
+  }, options);
   document.addEventListener('click', (event) => {
     const target = button(event.target);
     if (target && (target.disabled || (event.detail > 0 && blocked.has(target)))) {

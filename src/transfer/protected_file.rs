@@ -88,25 +88,101 @@ fn protect_file_to(
         return Err(ProtectedFileError::EmptyFile);
     }
     let mut output = File::create(output_path).map_err(|_| ProtectedFileError::Io)?;
+    protect_stream(
+        &mut input,
+        &mut output,
+        &cipher,
+        nonce_prefix,
+        plaintext_bytes,
+    )
+}
+
+/// Create an independent protected copy. Never replace or delete the only
+/// completed input while a sibling or its metadata is still being committed.
+pub(crate) fn protect_new_file(
+    input: &mut File,
+    output_path: &Path,
+    key: &[u8],
+    nonce_prefix: [u8; NONCE_PREFIX_BYTES],
+    max_bytes: u64,
+) -> Result<ProtectedMediaInfo, ProtectedFileError> {
+    let cipher = cipher(key)?;
+    let length = input.metadata().map_err(|_| ProtectedFileError::Io)?.len();
+    if length == 0 || length > max_bytes {
+        return Err(ProtectedFileError::InvalidLimit);
+    }
+    input.rewind().map_err(|_| ProtectedFileError::Io)?;
+    let mut file = File::create_new(output_path).map_err(|_| ProtectedFileError::Io)?;
+    let result = protect_stream(input, &mut file, &cipher, nonce_prefix, length);
+    drop(file);
+    if result.is_err() {
+        let _ = fs::remove_file(output_path);
+    }
+    result
+}
+
+pub(crate) fn pin_media_directory(path: &Path) -> std::io::Result<File> {
+    #[cfg(windows)]
+    {
+        super::windows_files::pin_render_directory(path)
+    }
+    #[cfg(not(windows))]
+    {
+        if !fs::symlink_metadata(path)?.is_dir() {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        File::open(path)
+    }
+}
+
+/// Keep directory renames and reparse points out of the media read path.
+pub(crate) fn open_media_input(path: &Path) -> std::io::Result<File> {
+    #[cfg(windows)]
+    let mut options = super::windows_files::render_file_options();
+    #[cfg(not(windows))]
+    let mut options = fs::OpenOptions::new();
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    let file = options.read(true).open(path)?;
+    let metadata = file.metadata()?;
+    #[cfg(windows)]
+    if super::windows_files::is_reparse_point(&metadata) {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    if !metadata.is_file() {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    Ok(file)
+}
+
+fn protect_stream(
+    input: &mut File,
+    output: &mut File,
+    cipher: &XChaCha20Poly1305,
+    nonce_prefix: [u8; NONCE_PREFIX_BYTES],
+    plaintext_bytes: u64,
+) -> Result<ProtectedMediaInfo, ProtectedFileError> {
     let header = ProtectedFileHeader {
         plaintext_bytes,
         chunk_bytes: CHUNK_RAW_BYTES,
         nonce_prefix,
     };
-    write_header(&mut output, &header)?;
+    write_header(output, &header)?;
 
     let mut hasher = Sha256Accumulator::new();
     let mut index = 0_u64;
     let chunk_len =
         usize::try_from(CHUNK_RAW_BYTES).map_err(|_| ProtectedFileError::InvalidLimit)?;
     let mut buffer = vec![0_u8; chunk_len];
-    loop {
-        let read = input
-            .read(&mut buffer)
+    let mut remaining = plaintext_bytes;
+    while remaining > 0 {
+        let take = remaining.min(CHUNK_RAW_BYTES);
+        let read = usize::try_from(take).map_err(|_| ProtectedFileError::InvalidLimit)?;
+        input
+            .read_exact(&mut buffer[..read])
             .map_err(|_| ProtectedFileError::Io)?;
-        if read == 0 {
-            break;
-        }
+        remaining -= take;
         let plaintext = &buffer[..read];
         hasher.update(plaintext);
         let ciphertext = cipher
@@ -124,6 +200,9 @@ fn protect_file_to(
         index = index
             .checked_add(1)
             .ok_or(ProtectedFileError::InvalidLimit)?;
+    }
+    if input.metadata().map_err(|_| ProtectedFileError::Io)?.len() != plaintext_bytes {
+        return Err(ProtectedFileError::InvalidLimit);
     }
     output.sync_all().map_err(|_| ProtectedFileError::Io)?;
     Ok(ProtectedMediaInfo {

@@ -143,6 +143,7 @@ fn run_tray_worker_with_source(
         }
         worker.sync_connection_status(source);
         worker.sync_recording_status(runtime.shutdown_sender, source);
+        let observed_recording = worker.menu_recording(runtime.events);
         let source_events = TrayWorker::drain_source_events(source);
         if reconcile_queued_commands(
             &mut worker,
@@ -156,6 +157,13 @@ fn run_tray_worker_with_source(
         }
         worker.sync_connection_status(source);
         worker.sync_recording_status(runtime.shutdown_sender, source);
+        // A popup can outlive a phase transition. The new menu can assign
+        // the same numeric ID to a different action, even to another capture.
+        if !source_events.is_empty() && observed_recording != worker.menu_recording(runtime.events)
+        {
+            let _ = source.show_notice(crate::tray::TrayNoticeKind::ActionRejected);
+            continue;
+        }
         worker.dispatch_source_events(
             source_events,
             runtime.events,

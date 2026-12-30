@@ -1,9 +1,6 @@
 //! Native-host handshake compatibility policy.
 
-use crate::protocol::{
-    ExtensionHelloMessage, MIN_SUPPORTED_EXTENSION_VERSION, OperationalErrorKind, PROTOCOL_VERSION,
-    SETTINGS_SCHEMA_VERSION,
-};
+use crate::protocol::{ExtensionHelloMessage, OperationalErrorKind};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct HandshakeFailure {
@@ -14,10 +11,9 @@ pub(super) struct HandshakeFailure {
 pub(super) fn hello_responses(
     session: &mut super::NativeHostSession,
     hello: &ExtensionHelloMessage,
+    effects: &mut impl super::NativeHostSideEffects,
 ) -> Vec<serde_json::Value> {
-    session.handshake_accepted = false;
-    session.recording_formats = super::session::NegotiatedRecordingFormats::default();
-    session.extension_id = None;
+    session.reset_handshake(effects);
     if !session.accepts_extension_id(&hello.extension_id) {
         return vec![super::handshake_failure(
             HandshakeFailure {
@@ -27,13 +23,16 @@ pub(super) fn hello_responses(
             None,
         )];
     }
-    if let Some(failure) = hello_compatibility_failure(hello) {
-        return vec![super::handshake_failure(failure, None)];
+    if let Err(kind) = hello.check_compatibility() {
+        return vec![super::handshake_refusal(kind)];
     }
     let formats = requested_recording_formats(hello);
-    let response = super::hello::app_hello_for_recording_formats(&formats);
+    let negotiation = super::render::Negotiation::from_hello(hello);
+    let response =
+        super::hello::app_hello_for_recording_formats(&formats, negotiation.offer(session));
     session.handshake_accepted = response["type"] == "app.hello";
     if session.handshake_accepted {
+        session.render = negotiation;
         session.recording_formats = formats;
     }
     session.extension_id = session
@@ -49,82 +48,18 @@ fn requested_recording_formats(
         cfg!(any(windows, test)) && hello.capabilities.iter().any(|value| value == token)
     };
     super::session::NegotiatedRecordingFormats {
+        sets: requested(crate::protocol::recording_set::CAPABILITY),
         cursor_trajectory: requested(crate::protocol::trajectory::CURSOR_TRAJECTORY_CAPABILITY),
         recording_events: requested(crate::protocol::recording_events::RECORDING_EVENTS_CAPABILITY),
     }
 }
 
-pub(super) fn hello_compatibility_failure(
-    hello: &ExtensionHelloMessage,
-) -> Option<HandshakeFailure> {
-    if !["desktop-settings-v1", "durable-media-ack-v1"]
-        .iter()
-        .all(|required| hello.capabilities.iter().any(|value| value == required))
-    {
-        return Some(HandshakeFailure {
-            kind: OperationalErrorKind::HandshakeIncompatibleProtocol,
-            message: "required Desktop capabilities are missing",
-        });
-    }
-    if !hello
-        .supported_protocol_versions
-        .contains(&PROTOCOL_VERSION)
-    {
-        return Some(HandshakeFailure {
-            kind: OperationalErrorKind::HandshakeIncompatibleProtocol,
-            message: "no mutually supported protocol version",
-        });
-    }
-    if !hello
-        .supported_settings_schema_versions
-        .contains(&SETTINGS_SCHEMA_VERSION)
-    {
-        return Some(HandshakeFailure {
-            kind: OperationalErrorKind::HandshakeIncompatibleSettings,
-            message: "no mutually supported settings schema version",
-        });
-    }
-    if version_less_than(env!("CARGO_PKG_VERSION"), &hello.min_app_version) {
-        return Some(HandshakeFailure {
-            kind: OperationalErrorKind::AppUpgradeRequired,
-            message: "native app version is below extension minimum",
-        });
-    }
-    if version_less_than(&hello.extension_version, MIN_SUPPORTED_EXTENSION_VERSION) {
-        return Some(HandshakeFailure {
-            kind: OperationalErrorKind::ExtensionUpgradeRequired,
-            message: "extension version is below native app minimum",
-        });
-    }
-    None
-}
-
-fn version_less_than(version: &str, minimum: &str) -> bool {
-    let Some(version) = version_triplet(version) else {
-        return true;
-    };
-    let Some(minimum) = version_triplet(minimum) else {
-        return true;
-    };
-    version < minimum
-}
-
-fn version_triplet(version: &str) -> Option<[u64; 3]> {
-    let mut triplet = [0_u64; 3];
-    let mut count = 0;
-    for (index, part) in version.split('.').enumerate() {
-        if index >= triplet.len() || part.is_empty() {
-            return None;
-        }
-        triplet[index] = part.parse().ok()?;
-        count += 1;
-    }
-    if count == 0 { None } else { Some(triplet) }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::{
+        MIN_SUPPORTED_EXTENSION_VERSION, PROTOCOL_VERSION, SETTINGS_SCHEMA_VERSION,
+    };
 
     fn hello() -> ExtensionHelloMessage {
         ExtensionHelloMessage {
@@ -145,7 +80,7 @@ mod tests {
 
     #[test]
     fn compatible_hello_has_no_failure() {
-        assert_eq!(hello_compatibility_failure(&hello()), None);
+        assert_eq!(hello().check_compatibility().err(), None);
     }
 
     #[test]
@@ -153,7 +88,7 @@ mod tests {
         let mut incompatible_protocol = hello();
         incompatible_protocol.supported_protocol_versions = vec![PROTOCOL_VERSION + 1];
         assert_eq!(
-            hello_compatibility_failure(&incompatible_protocol).map(|failure| failure.kind),
+            incompatible_protocol.check_compatibility().err(),
             Some(OperationalErrorKind::HandshakeIncompatibleProtocol)
         );
 
@@ -161,21 +96,21 @@ mod tests {
         incompatible_settings.supported_settings_schema_versions =
             vec![SETTINGS_SCHEMA_VERSION + 1];
         assert_eq!(
-            hello_compatibility_failure(&incompatible_settings).map(|failure| failure.kind),
+            incompatible_settings.check_compatibility().err(),
             Some(OperationalErrorKind::HandshakeIncompatibleSettings)
         );
 
         let mut app_upgrade = hello();
         app_upgrade.min_app_version = "999.0.0".to_owned();
         assert_eq!(
-            hello_compatibility_failure(&app_upgrade).map(|failure| failure.kind),
+            app_upgrade.check_compatibility().err(),
             Some(OperationalErrorKind::AppUpgradeRequired)
         );
 
         let mut extension_upgrade = hello();
         extension_upgrade.extension_version = "0.0.1".to_owned();
         assert_eq!(
-            hello_compatibility_failure(&extension_upgrade).map(|failure| failure.kind),
+            extension_upgrade.check_compatibility().err(),
             Some(OperationalErrorKind::ExtensionUpgradeRequired)
         );
     }
@@ -196,7 +131,11 @@ mod tests {
                 request.capabilities.push("recording-events-v1".to_owned());
             }
             let mut session = super::super::NativeHostSession::default();
-            let responses = hello_responses(&mut session, &request);
+            let responses = hello_responses(
+                &mut session,
+                &request,
+                &mut super::super::NoopNativeHostSideEffects,
+            );
             assert_eq!(responses.len(), 1);
             assert_eq!(responses[0]["type"], "app.hello");
             assert!(session.handshake_accepted);
@@ -246,17 +185,29 @@ mod tests {
             "recording-events-v1".to_owned(),
         ]);
         let mut session = super::super::NativeHostSession::default();
-        hello_responses(&mut session, &request);
+        hello_responses(
+            &mut session,
+            &request,
+            &mut super::super::NoopNativeHostSideEffects,
+        );
         assert!(session.recording_formats.cursor_trajectory);
         assert!(session.recording_formats.recording_events);
         request
             .capabilities
             .retain(|value| value != "cursor-trajectory-v1");
-        let response = hello_responses(&mut session, &request);
+        let response = hello_responses(
+            &mut session,
+            &request,
+            &mut super::super::NoopNativeHostSideEffects,
+        );
         assert!(!session.recording_formats.cursor_trajectory);
         assert!(session.recording_formats.recording_events);
         assert!(response[0]["capabilities"].get("attachments").is_none());
-        let response = hello_responses(&mut session, &hello());
+        let response = hello_responses(
+            &mut session,
+            &hello(),
+            &mut super::super::NoopNativeHostSideEffects,
+        );
         assert!(!session.recording_formats.recording_events);
         assert!(
             response[0]["capabilities"]
@@ -274,7 +225,11 @@ mod tests {
                 "recording-events-v1".to_owned(),
             ]);
             let mut session = super::super::NativeHostSession::default();
-            hello_responses(&mut session, &request);
+            hello_responses(
+                &mut session,
+                &request,
+                &mut super::super::NoopNativeHostSideEffects,
+            );
             assert!(session.handshake_accepted);
             if wrong_origin {
                 session.bind_authenticated_origin(
@@ -283,7 +238,11 @@ mod tests {
             } else {
                 request.supported_protocol_versions.clear();
             }
-            let responses = hello_responses(&mut session, &request);
+            let responses = hello_responses(
+                &mut session,
+                &request,
+                &mut super::super::NoopNativeHostSideEffects,
+            );
             assert_eq!(responses[0]["type"], "app.operation.failed");
             assert!(!session.handshake_accepted);
             assert!(session.extension_id.is_none());

@@ -64,6 +64,7 @@ impl RecordingTransferStore {
                 }
             }
         }
+        self.maintain_sets(now_ms);
         Ok(summary)
     }
 }

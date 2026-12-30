@@ -29,6 +29,7 @@ pub(super) struct WindowsPipeWorkerInputs {
     pub(super) capture_command_sender: Option<SyncSender<WorkerCommand>>,
     pub(super) recording_command_sender: Option<SyncSender<WorkerCommand>>,
     pub(super) tray_connection: tray::TrayConnectionState,
+    pub(super) render_recording: tray::TrayRecordingState,
     pub(super) active_settings: crate::settings::ActiveSettings,
     pub(super) agent_events: AgentEventHub,
     pub(super) log: Option<AgentProcessLogSink>,
@@ -45,6 +46,7 @@ pub(super) fn run_windows_pipe_server_worker(inputs: WindowsPipeWorkerInputs) {
         capture_command_sender,
         recording_command_sender,
         tray_connection,
+        render_recording,
         active_settings,
         agent_events,
         log,
@@ -89,8 +91,10 @@ pub(super) fn run_windows_pipe_server_worker(inputs: WindowsPipeWorkerInputs) {
             stop_requested = wait_for_mode_change_or_stop(&command_receiver);
             continue;
         }
-        let Ok(mut server) = platform_pipe::WindowsAgentPipeServer::new(active_settings.clone())
-        else {
+        let Ok(mut server) = platform_pipe::WindowsAgentPipeServer::new(
+            active_settings.clone(),
+            render_recording.clone(),
+        ) else {
             log_pipe_worker_event(
                 log.as_ref(),
                 "pipe-worker-init",
@@ -158,8 +162,9 @@ where
                 | WorkerCommand::DiscardRecordingTelemetry { .. }
                 | WorkerCommand::SnapshotRecordingTelemetry { .. }
                 | WorkerCommand::PrepareManualAsset { .. }
+                | WorkerCommand::PublishManualSet(_)
                 | WorkerCommand::PublishManualAsset { .. }
-                | WorkerCommand::RecoverPendingAssets
+                | WorkerCommand::RecoverPendingAssets(_)
                 | WorkerCommand::ChooseMediaDestination { .. },
             ) => AgentPipeServerControl::Continue,
             #[cfg(test)]

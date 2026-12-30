@@ -16,9 +16,32 @@ pub(crate) fn validate_message_value(
 ) -> Result<(), ParseError> {
     validate_protocol_version(value)?;
     validate_desktop_contract(value, message_type)?;
+    if super::recording_set::is_set(message_type) {
+        return super::recording_set::check_shape(value, message_type, raw_len);
+    }
+    // Render controls have a closed schema with rational fps and their own resource limits.
+    // The render owner checks all fields on the typed message after deserialization.
+    if matches!(
+        message_type,
+        "extension.render.request" | "app.render.reply"
+    ) {
+        if raw_len > MESSAGE_TARGET_MAX_JSON_UTF8_BYTES {
+            return Err(ParseError::new(
+                ParseErrorKind::PayloadTooLarge,
+                "message",
+                "render control exceeds the JSON budget",
+            ));
+        }
+        return Ok(());
+    }
     validate_recursive(value, "$", message_type)?;
     validate_transfer_bounds(value, message_type, raw_len)?;
     Ok(())
+}
+
+/// Keep identifier and field checks before negotiation. The typed offer owns its bounds.
+pub(super) fn validate_browser_hello(value: &Value) -> Result<(), ParseError> {
+    validate_recursive(value, "$", "extension.hello")
 }
 
 fn validate_desktop_contract(value: &Value, message_type: &str) -> Result<(), ParseError> {
@@ -35,13 +58,9 @@ fn validate_desktop_contract(value: &Value, message_type: &str) -> Result<(), Pa
                 && value["settingsAuthority"] == "desktop"
         }
         "extension.hello" => value["capabilities"].as_array().is_some_and(|items| {
-            items.len() <= 16
-                && items
-                    .iter()
-                    .all(|item| item.as_str().is_some_and(|text| text.len() <= 64))
-                && ["desktop-settings-v1", "durable-media-ack-v1"]
-                    .iter()
-                    .all(|name| items.iter().any(|item| item == name))
+            super::versions::REQUIRED_CAPABILITIES
+                .iter()
+                .all(|name| items.iter().any(|item| item == name))
         }),
         "app.controller.lease" => match value["selectionStatus"].as_str() {
             Some("selected") => value["status"] == "granted",

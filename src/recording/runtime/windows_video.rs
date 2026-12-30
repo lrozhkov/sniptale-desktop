@@ -1,7 +1,8 @@
 //! Windows WGC recording video source adapter.
 #![cfg(windows)]
 
-use std::{sync::Arc, time::Instant};
+use super::{pause::PauseTimeline, windows_clock};
+use std::sync::Arc;
 
 use crate::{
     capture::{WgcRecordingFrameError, WindowsWgcRecordingSession},
@@ -31,24 +32,27 @@ pub(crate) struct WindowsWgcRecordingVideoSource {
     session: WindowsWgcRecordingSession,
     plan: H264SinkWriterStreamPlan,
     clock: VideoFrameClock,
-    wall_epoch: Option<Instant>,
     last_frame: Option<CachedBgraFrame>,
+    grouped: bool,
 }
 
 impl WindowsWgcRecordingVideoSource {
     pub(crate) fn start(
         source: &NativeRecordingSource,
+        window: Option<crate::capture::PreparedWindow>,
         include_cursor: bool,
         plan: H264SinkWriterStreamPlan,
+        audio_origin: Option<i64>,
+        grouped: bool,
     ) -> Result<Self, RecordingWorkerError> {
         Ok(Self {
-            session: WindowsWgcRecordingSession::start(source, include_cursor)
+            session: WindowsWgcRecordingSession::start(source, window, include_cursor)
                 .map_err(|_| RecordingWorkerError::VideoSource)?,
-            clock: VideoFrameClock::new(plan.frame_duration_100ns)
+            clock: VideoFrameClock::new(plan.frame_duration_100ns, audio_origin)
                 .map_err(|_| RecordingWorkerError::VideoSource)?,
             plan,
-            wall_epoch: None,
             last_frame: None,
+            grouped,
         })
     }
 
@@ -71,21 +75,17 @@ impl WindowsWgcRecordingVideoSource {
             duration_100ns,
         }))
     }
-
-    fn repeat_timestamp(&mut self) -> Result<Option<i64>, RecordingWorkerError> {
-        let Some(epoch) = self.wall_epoch else {
-            return Ok(None);
-        };
-        let elapsed_100ns = i64::try_from(epoch.elapsed().as_nanos() / 100)
-            .map_err(|_| RecordingWorkerError::VideoClock)?;
-        self.clock
-            .timestamp_for_repeat(elapsed_100ns)
-            .map_err(|_| RecordingWorkerError::VideoClock)
-    }
 }
 
 impl RecordingVideoSource for WindowsWgcRecordingVideoSource {
-    fn next_video_sample(&mut self) -> Result<RecordingVideoPoll, RecordingWorkerError> {
+    fn active_origin_100ns(&self) -> Option<i64> {
+        self.clock.active_origin_100ns()
+    }
+
+    fn next_video_sample(
+        &mut self,
+        time: &PauseTimeline,
+    ) -> Result<RecordingVideoPoll, RecordingWorkerError> {
         let captured = self
             .session
             .try_next_frame()
@@ -95,18 +95,33 @@ impl RecordingVideoSource for WindowsWgcRecordingVideoSource {
             if frame.width != self.plan.width || frame.height != self.plan.height {
                 return Err(RecordingWorkerError::VideoGeometry);
             }
-            self.wall_epoch.get_or_insert_with(Instant::now);
+            let Some(stamp) = time.active_at(captured.system_relative_time_100ns)? else {
+                // In particular, never replace the repeat cache with a paused frame.
+                return Ok(RecordingVideoPoll::Pending);
+            };
             self.last_frame = Some(CachedBgraFrame {
                 width: frame.width,
                 height: frame.height,
                 stride: frame.stride,
                 bgra_bytes: frame.bgra_pixels.into(),
             });
-            self.clock
-                .timestamp_for_capture(captured.system_relative_time_100ns)
-                .map_err(|_| RecordingWorkerError::VideoClock)?
+            if self.grouped {
+                self.clock
+                    .timestamp_for_group_capture(stamp, self.plan.fps_numerator)
+            } else {
+                self.clock.timestamp_for_capture(stamp)
+            }
+            .map_err(|_| RecordingWorkerError::VideoClock)?
         } else {
-            self.repeat_timestamp()?
+            if self.last_frame.is_none() {
+                return Ok(RecordingVideoPoll::Pending);
+            }
+            let Some(stamp) = time.active_at(windows_clock::now()?)? else {
+                return Ok(RecordingVideoPoll::Pending);
+            };
+            self.clock
+                .timestamp_for_repeat(stamp)
+                .map_err(|_| RecordingWorkerError::VideoClock)?
         };
         match timestamp_100ns {
             Some(timestamp_100ns) => self.sample_from_last(timestamp_100ns),

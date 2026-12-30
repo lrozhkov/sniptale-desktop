@@ -39,7 +39,10 @@ pub(crate) fn responses_for_tray_action(
             &request.invocation_id,
             request.requested_at_epoch_ms,
         )],
-        TrayActionKind::OpenSaveFolder | TrayActionKind::Quit => Vec::new(),
+        TrayActionKind::OpenCapturePanel
+        | TrayActionKind::OpenResults
+        | TrayActionKind::OpenSaveFolder
+        | TrayActionKind::Quit => Vec::new(),
         TrayActionKind::CaptureScreenshot
         | TrayActionKind::StartRecording
         | TrayActionKind::StopRecording

@@ -36,7 +36,23 @@ impl fmt::Display for TrayRuntimeError {
 
 impl Error for TrayRuntimeError {}
 
+pub(crate) type PreviewFrames =
+    std::sync::mpsc::Receiver<(std::time::Instant, u32, u32, std::sync::Arc<[u8]>)>;
+
 pub(crate) trait TrayCommandSource {
+    fn open_camera_preview(&mut self, _rx: PreviewFrames) -> Result<(), TrayRuntimeError> {
+        Err(TrayRuntimeError::RenderFailed)
+    }
+
+    fn refresh_camera_preview(&mut self, _active: bool) {}
+
+    fn tray_locale(&self) -> crate::settings::UiLocale {
+        crate::settings::UiLocale::English
+    }
+
+    #[cfg(windows)]
+    fn set_tray_locale(&mut self, _locale: crate::settings::UiLocale) {}
+
     #[cfg(windows)]
     fn attach_desktop(&mut self, _desktop: crate::tray::desktop::DesktopHandle) {}
 
@@ -46,6 +62,14 @@ pub(crate) trait TrayCommandSource {
     }
 
     fn finish_capture_dispatch(&mut self, _accepted: bool) {}
+
+    fn capture_panel_will_show_result(&self) -> bool {
+        false
+    }
+
+    fn prepare_selected_window(&mut self) -> Result<(), TrayRuntimeError> {
+        Ok(())
+    }
 
     /// Settle native presentation before an admitted capture. Media admission stays in its owner.
     fn prepare_capture(
@@ -68,9 +92,26 @@ pub(crate) trait TrayCommandSource {
         icon: TrayIconVariant,
     ) -> Result<(), TrayRuntimeError>;
 
+    #[cfg(any(windows, test))]
+    fn refresh_recording_icon(&mut self, _seconds: u64, _session: u64) {}
+
     fn drain_events(&mut self) -> Result<Vec<TrayRuntimeEvent>, TrayRuntimeError>;
 
     fn show_notice(&mut self, kind: TrayNoticeKind) -> Result<(), TrayRuntimeError>;
+
+    fn open_capture_panel(&mut self) -> Result<(), TrayRuntimeError> {
+        Err(TrayRuntimeError::RenderFailed)
+    }
+
+    fn open_results(&mut self) -> Result<(), TrayRuntimeError> {
+        Err(TrayRuntimeError::RenderFailed)
+    }
+
+    fn request_recording_discard(
+        &mut self,
+    ) -> Result<std::sync::mpsc::Receiver<Option<u8>>, TrayRuntimeError> {
+        Err(TrayRuntimeError::RenderFailed)
+    }
 
     fn confirm_stop_recording_and_exit(&mut self) -> Result<bool, TrayRuntimeError> {
         Ok(false)

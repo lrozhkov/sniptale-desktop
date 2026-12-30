@@ -20,13 +20,15 @@ pub(in crate::app) struct DesktopMediaDelivery {
 pub(super) fn finish_delivery(
     request: &DesktopMediaDelivery,
     local_saved: bool,
+    targeted_retry: bool,
     settings: &ActiveSettings,
+    desktop: &super::desktop::projection::CaptureProjection,
     source: &mut impl TrayCommandSource,
 ) {
     let DeliveryRoute::DesktopDelivery {
         target_id,
         ask_after_capture,
-        ..
+        asset_job_id,
     } = &request.route
     else {
         return;
@@ -38,13 +40,17 @@ pub(super) fn finish_delivery(
     if !local_saved {
         let _ = source.show_notice(TrayNoticeKind::LocalSaveFailed);
     }
-    let choice = if *ask_after_capture {
+    let assigned = BrowserDeliveryStore::open_default()
+        .and_then(|store| store.target(&request.media_id, request.kind));
+    let Ok(assigned) = assigned else {
+        let _ = source.show_notice(TrayNoticeKind::ActionRejected);
+        return;
+    };
+    let choice = if let Some(id) = assigned {
+        DeliveryChoice::Browser(id)
+    } else if *ask_after_capture {
         source.choose_delivery_destination(&DeliveryPromptRequest {
-            targets: registry
-                .targets()
-                .iter()
-                .map(|target| (target.id.clone(), target.label()))
-                .collect(),
+            targets: registry.destinations().collect(),
             local_saved,
         })
     } else {
@@ -58,8 +64,15 @@ pub(super) fn finish_delivery(
                 let _ = source.show_notice(TrayNoticeKind::ActionRejected);
                 return;
             }
-            let selected = BrowserDeliveryStore::open_default()
-                .and_then(|store| select_browser_delivery(request, &id, settings, &store));
+            let selected = BrowserDeliveryStore::open_default().and_then(|store| {
+                select_browser_delivery(
+                    request,
+                    &id,
+                    settings,
+                    &store,
+                    targeted_retry || *ask_after_capture,
+                )
+            });
             if selected.is_err() {
                 let _ = source.show_notice(TrayNoticeKind::ActionRejected);
             } else {
@@ -67,10 +80,12 @@ pub(super) fn finish_delivery(
             }
         }
         DeliveryChoice::Local if local_saved => {
-            if cleanup_published_source(request).is_err() {
-                let _ = source.show_notice(TrayNoticeKind::ActionRejected);
-            } else {
-                let _ = source.show_notice(TrayNoticeKind::SavedLocally);
+            let cleaned = cleanup_published_source(request);
+            let visible = !*ask_after_capture
+                && desktop.shows_saved(asset_job_id)
+                && source.capture_panel_will_show_result();
+            if let Some(notice) = local_save_notice(cleaned, *ask_after_capture, visible) {
+                let _ = source.show_notice(notice);
             }
         }
         DeliveryChoice::Local => {
@@ -80,25 +95,36 @@ pub(super) fn finish_delivery(
     }
 }
 
+fn local_save_notice(
+    cleaned: Result<(), ()>,
+    chosen_in_dialog: bool,
+    visible_receipt: bool,
+) -> Option<TrayNoticeKind> {
+    if cleaned.is_err() {
+        Some(TrayNoticeKind::ActionRejected)
+    } else if chosen_in_dialog || visible_receipt {
+        None
+    } else {
+        Some(TrayNoticeKind::SavedLocally)
+    }
+}
+
 fn select_browser_delivery(
     request: &DesktopMediaDelivery,
     target_id: &str,
     settings: &ActiveSettings,
     store: &BrowserDeliveryStore,
+    activate: bool,
 ) -> Result<(), crate::transfer::browser_delivery::BrowserDeliveryError> {
     store.select(&request.media_id, request.kind, &request.route, target_id)?;
     // A prompt is an explicit Desktop choice. Replaying an automatic frozen route
     // must not preempt another browser's current transfer during a recovery batch.
-    if matches!(
-        request.route,
-        DeliveryRoute::DesktopDelivery {
-            ask_after_capture: true,
-            ..
-        }
-    ) {
+    if activate {
         settings
             .activate_browser_delivery(target_id)
             .map_err(|_| crate::transfer::browser_delivery::BrowserDeliveryError::Io)?;
+    } else {
+        settings.notify_delivery();
     }
     Ok(())
 }
@@ -141,6 +167,20 @@ mod tests {
     use crate::protocol::{BrowserFamily, NativeControllerIdentity};
 
     #[test]
+    fn currently_visible_result_needs_no_second_saved_notice() {
+        for chosen in [false, true] {
+            for visible in [false, true] {
+                assert_eq!(
+                    local_save_notice(Err(()), chosen, visible),
+                    Some(TrayNoticeKind::ActionRejected)
+                );
+                let expected = (!chosen && !visible).then_some(TrayNoticeKind::SavedLocally);
+                assert_eq!(local_save_notice(Ok(()), chosen, visible), expected);
+            }
+        }
+    }
+
+    #[test]
     fn automatic_recovery_keeps_selection_and_explicit_prompt_can_change_it()
     -> Result<(), Box<dyn std::error::Error>> {
         for kind in [BrowserMediaKind::Screenshot, BrowserMediaKind::Recording] {
@@ -174,7 +214,7 @@ mod tests {
                         asset_job_id: "retained-job".to_owned(),
                     },
                 };
-                select_browser_delivery(&request, &edge.id, &settings, &store)
+                select_browser_delivery(&request, &edge.id, &settings, &store, explicit)
                     .map_err(|_| "delivery")?;
                 assert_eq!(
                     store

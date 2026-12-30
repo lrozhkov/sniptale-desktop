@@ -270,3 +270,151 @@ impl ConnectionConsentPrompt for WriteFailPrompt {
         }
     }
 }
+
+#[test]
+fn full_store_preserves_existing_approvals_and_refuses_new_pairs()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("trusted-connections.json");
+    let prompt = MockPrompt::new(ConnectionConsentPromptResult::Allow);
+    let confirm = |index| confirm_pair(&path, &prompt, index);
+    for index in 1..=32 {
+        assert_eq!(confirm(index), ConnectionConsentStoreDecision::Allowed);
+    }
+    let before = std::fs::read(&path)?;
+    assert_eq!(confirm(32), ConnectionConsentStoreDecision::Allowed);
+    for _ in 0..2 {
+        let refused = matches!(confirm(33), ConnectionConsentStoreDecision::Denied { .. });
+        let preserved = std::fs::read(&path)? == before;
+        let known = confirm(1) == ConnectionConsentStoreDecision::Allowed;
+        assert_eq!(
+            (refused, preserved, known, prompt.calls()),
+            (true, true, true, 32)
+        );
+    }
+    Ok(())
+}
+
+struct BeforeReply<F>(F);
+
+impl<F: Fn() + Sync> ConnectionConsentPrompt for BeforeReply<F> {
+    fn prompt(&self, _: &ConnectionConsentPromptRequest) -> ConnectionConsentPromptResult {
+        (self.0)();
+        ConnectionConsentPromptResult::Allow
+    }
+}
+
+fn confirm_pair(
+    path: &std::path::Path,
+    prompt: &dyn ConnectionConsentPrompt,
+    index: u8,
+) -> ConnectionConsentStoreDecision {
+    let query = request(ORIGIN, &format!("{index:064x}"), PARENT_FINGERPRINT);
+    confirm_connection_with_store(path, prompt, 30_000, &query, true)
+}
+
+#[test]
+fn pending_writer_excludes_a_second_commit_and_allows_retry()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("trusted-connections.json");
+    let pending = path.with_extension("pending");
+    let prompt = MockPrompt::new(ConnectionConsentPromptResult::Allow);
+    std::fs::write(&pending, b"other writer")?;
+    assert!(matches!(
+        confirm_pair(&path, &prompt, 1),
+        ConnectionConsentStoreDecision::Denied { .. }
+    ));
+    assert_eq!(std::fs::read(&pending)?, b"other writer");
+    assert!(!path.exists());
+    std::fs::remove_file(pending)?;
+    assert_eq!(
+        confirm_pair(&path, &prompt, 1),
+        ConnectionConsentStoreDecision::Allowed
+    );
+    assert_eq!(prompt.calls(), 2);
+    Ok(())
+}
+
+#[test]
+fn concurrent_last_slot_keeps_the_first_commit() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("trusted-connections.json");
+    let prompt = MockPrompt::new(ConnectionConsentPromptResult::Allow);
+    for index in 1..=31 {
+        assert_eq!(
+            confirm_pair(&path, &prompt, index),
+            ConnectionConsentStoreDecision::Allowed
+        );
+    }
+    let earlier = BeforeReply(|| {
+        assert_eq!(
+            confirm_pair(&path, &prompt, 32),
+            ConnectionConsentStoreDecision::Allowed
+        );
+    });
+    let outcome = confirm_pair(&path, &earlier, 33);
+    let known = confirm_pair(&path, &prompt, 32);
+    let retried = confirm_pair(&path, &prompt, 33);
+    assert!(matches!(
+        outcome,
+        ConnectionConsentStoreDecision::Denied { .. }
+    ));
+    assert_eq!(known, ConnectionConsentStoreDecision::Allowed);
+    assert!(matches!(
+        retried,
+        ConnectionConsentStoreDecision::Denied { .. }
+    ));
+    assert_eq!(prompt.calls(), 32);
+    assert!(!path.with_extension("pending").exists());
+    Ok(())
+}
+
+#[test]
+fn changed_store_during_prompt_cannot_restore_previous_grants()
+-> Result<(), Box<dyn std::error::Error>> {
+    for replace in [false, true] {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("trusted-connections.json");
+        let prompt = MockPrompt::new(ConnectionConsentPromptResult::Allow);
+        assert_eq!(
+            confirm_pair(&path, &prompt, 1),
+            ConnectionConsentStoreDecision::Allowed
+        );
+        let change = BeforeReply(|| {
+            assert!(std::fs::remove_file(&path).is_ok());
+            if replace {
+                assert_eq!(
+                    confirm_pair(&path, &prompt, 3),
+                    ConnectionConsentStoreDecision::Allowed
+                );
+            }
+        });
+        let outcome = confirm_pair(&path, &change, 2);
+        assert!(matches!(
+            outcome,
+            ConnectionConsentStoreDecision::Denied { .. }
+        ));
+        assert_eq!(path.exists(), replace);
+        assert!(!path.with_extension("pending").exists());
+        let deny = MockPrompt::new(ConnectionConsentPromptResult::Deny);
+        if replace {
+            assert_eq!(
+                confirm_pair(&path, &deny, 3),
+                ConnectionConsentStoreDecision::Allowed
+            );
+        }
+        for index in 1..=2 {
+            assert!(matches!(
+                confirm_pair(&path, &deny, index),
+                ConnectionConsentStoreDecision::Denied { .. }
+            ));
+        }
+        assert_eq!(deny.calls(), 2);
+        assert_eq!(
+            confirm_pair(&path, &prompt, 2),
+            ConnectionConsentStoreDecision::Allowed
+        );
+    }
+    Ok(())
+}

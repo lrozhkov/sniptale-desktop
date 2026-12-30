@@ -7,6 +7,7 @@ Object.assign(window, { isTauri: true, settingsFixture: controls });
 history.replaceState(null, '', '/settings');
 let preferences = { theme:'system', locale:'en-US' };
 const snapshot = {
+  buildLabel:'0.2.3-alpha.4 · #321.2 · abcdef0123',
   profileRevision:1, selectedFolder:null as string | null,
   delivery:{targets:[{id:'browser-one', label:'Chrome — Personal'}], targetId:null as string | null, askAfterCapture:false},
   draft:{destinationPath:'C:\\Captures', screenshotIncludeCursor:true, videoQuality:'high', videoFps:'fps30',

@@ -35,5 +35,7 @@ pub(crate) use observability::{
     ObservabilitySnapshot, runtime_observability_json, runtime_observability_snapshot,
 };
 pub(crate) use recent_errors::runtime_recent_errors_json;
+#[cfg(all(windows, not(test)))]
+pub(crate) use runtime_access::private_runtime_directory;
 pub(crate) use runtime_access::{RuntimeDirectoryAccessReport, runtime_directory_access_report};
 pub(crate) use writable::{WritableDirectoryReport, runtime_writable_directory_report};

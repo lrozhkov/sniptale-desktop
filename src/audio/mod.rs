@@ -33,14 +33,16 @@ pub(crate) use devices::runtime_audio_endpoints;
 #[cfg(any(windows, test))]
 pub(crate) use devices::{
     AudioEndpoint, AudioPlanError, AudioSourceMode, AudioSourceRequest, AudioSourceSelection,
-    select_sources,
+    microphone_key, resolve_microphone, select_sources,
 };
 #[cfg(any(windows, test))]
 pub(crate) use loopback::system_loopback_input_spec;
 #[cfg(test)]
 pub(crate) use mixer::AudioInputKind;
 #[cfg(any(windows, test))]
-pub(crate) use mixer::{AudioInputSpec, MixPlan, MixPlanError, PcmFormat, plan_mix};
+pub(crate) use mixer::{
+    AudioInputSpec, MixPlan, MixPlanError, PcmFormat, RecordingLevels, plan_mix,
+};
 #[cfg(test)]
 pub(crate) use pcm_mix::{MixedPcmChunk, PcmMixError};
 #[cfg(windows)]

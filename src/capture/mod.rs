@@ -3,6 +3,10 @@
 #[cfg(any(windows, test))]
 mod coordinates;
 mod overlay;
+#[cfg(any(all(windows, not(test)), test))]
+mod result_image;
+#[cfg(all(windows, not(test)))]
+pub(crate) use result_image::{screenshot_dib, screenshot_thumbnail};
 #[cfg(any(windows, test))]
 mod png;
 #[cfg(any(windows, test))]
@@ -34,11 +38,19 @@ pub(crate) use service_contract::{
     ScreenshotCaptureRequest, ScreenshotCaptureRunner,
 };
 #[cfg(any(windows, test))]
+pub(crate) use transfer_record::ScreenshotReview;
+#[cfg(any(windows, test))]
 pub(crate) use transfer_store::{
     PendingScreenshotTransfer, ScreenshotTransferStore, ScreenshotTransferStoreError,
 };
+#[cfg(windows)]
+pub(crate) use wgc::PreparedWindow;
+#[cfg(all(windows, not(test)))]
+pub(crate) use wgc::recordable_windows;
 #[cfg(windows)]
 pub(crate) use wgc::recording_source_bounds;
 #[cfg(windows)]
 pub(crate) use wgc::{WgcRecordingFrameError, WindowsWgcRecordingSession};
 pub(crate) use wgc::{WgcRuntimeAvailability, runtime_capture_availability};
+#[cfg(any(windows, test))]
+pub(crate) use wgc::{WindowBinding, WindowPreset};

@@ -8,7 +8,6 @@ use std::{
     os::windows::ffi::OsStrExt,
 };
 
-#[cfg(all(windows, not(test)))]
 use windows::Win32::{
     Foundation::{GENERIC_READ, GENERIC_WRITE},
     Storage::FileSystem::{CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_MODE, OPEN_EXISTING},
@@ -29,7 +28,8 @@ use super::windows_pipe_peer::WindowsPipePeerIdentity;
 use super::{
     name::PipeEndpointName,
     windows_pipe_handles::{
-        BlockingReadCancel, close_handle, duplicate_handle_same_access, to_io_error, valid_handle,
+        BlockingReadCancel, client_open_error, close_handle, duplicate_handle_same_access,
+        to_io_error, valid_handle,
     },
     windows_pipe_overlapped::{
         PendingPipeConnect, read_from_overlapped_handle, try_connect_overlapped,
@@ -110,7 +110,6 @@ impl WindowsPipe {
         Self::from_handle(handle)
     }
 
-    #[cfg(all(windows, not(test)))]
     pub(crate) fn connect_client(endpoint: &PipeEndpointName) -> io::Result<Self> {
         let name = wide_null(endpoint.as_str());
         let access = GENERIC_READ.0 | GENERIC_WRITE.0;
@@ -127,7 +126,7 @@ impl WindowsPipe {
                 None,
             )
         }
-        .map_err(|error| to_io_error(&error))?;
+        .map_err(|error| client_open_error(&error))?;
         Self::from_handle(handle)
     }
 

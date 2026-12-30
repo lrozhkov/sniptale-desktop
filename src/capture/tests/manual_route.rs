@@ -73,6 +73,42 @@ fn manual_screenshot_route_is_accepted_only_with_a_bound_local_asset_job()
 }
 
 #[test]
+fn legacy_ask_records_keep_their_recovery_path_after_restart()
+-> Result<(), Box<dyn std::error::Error>> {
+    let directory = tempdir()?;
+    let store = ScreenshotTransferStore::open_with_default_config(directory.path())
+        .map_err(|error| format!("{error:?}"))?;
+    let route = DeliveryRoute::DesktopDelivery {
+        asset_job_id: "asset-job-frozen".to_owned(),
+        target_id: None,
+        ask_after_capture: true,
+    };
+    let (metadata, _, mut legacy, _) =
+        prepare_rejected_screenshot(&store, directory.path(), 0, &route)?;
+    legacy.route_schema = Some(1);
+    legacy.review = None;
+    fs::write(metadata, serde_json::to_vec(&legacy)?)?;
+    let (_, current_path, current, protected) =
+        prepare_rejected_screenshot(&store, directory.path(), 1, &route)?;
+    assert_eq!(current.route_schema, Some(2));
+    drop(store);
+
+    let reopened = ScreenshotTransferStore::open_with_default_config(directory.path())
+        .map_err(|error| format!("{error:?}"))?;
+    reopened
+        .retry_rejected_desktop_at(4_000)
+        .map_err(|error| format!("{error:?}"))?;
+    let pending = reopened
+        .pending_screenshots_for_reconnect_at(4_000)
+        .map_err(|error| format!("{error:?}"))?;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].capture_id, legacy.capture_id);
+    assert_eq!(pending[0].review, None);
+    assert_eq!(fs::read(current_path)?, protected);
+    Ok(())
+}
+
+#[test]
 fn explicit_desktop_recovery_resumes_at_most_sixteen_rejections_without_rebinding()
 -> Result<(), Box<dyn std::error::Error>> {
     let directory = tempdir()?;
@@ -199,4 +235,54 @@ fn prepare_rejected_screenshot(
     let record: ScreenshotTransferRecord = serde_json::from_slice(&fs::read(&metadata)?)?;
     let bytes = fs::read(&path)?;
     Ok((metadata, path, record, bytes))
+}
+
+#[test]
+fn targeted_retry_preserves_other_retained_media() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = tempdir()?;
+    let open = || {
+        ScreenshotTransferStore::open_with_default_config(directory.path())
+            .map_err(|error| format!("{error:?}"))
+    };
+    let store = open()?;
+    for index in 0..2 {
+        let route = DeliveryRoute::DesktopDelivery {
+            asset_job_id: format!("frozen-{index}"),
+            target_id: Some("a".repeat(64)),
+            ask_after_capture: false,
+        };
+        prepare_rejected_screenshot(&store, directory.path(), index, &route)?;
+    }
+    drop(store);
+    let reopened = open()?;
+    let all = || {
+        reopened
+            .retained_deliveries_at(4_000)
+            .map_err(|error| format!("{error:?}"))
+    };
+    let items = all()?;
+    assert_eq!(items.len(), 2);
+    assert!(
+        items
+            .iter()
+            .all(|item| item.rejected && item.duration_ms.is_none())
+    );
+    let original = &items[1];
+    let mut stale = original.clone();
+    stale.route = items[0].route.clone();
+    assert!(reopened.resume_delivery_at(&stale, 4_000).is_err());
+    assert_eq!(all()?, items);
+    reopened
+        .resume_delivery_at(original, 4_000)
+        .map_err(|error| format!("{error:?}"))?;
+    assert!(reopened.resume_delivery_at(original, 4_000).is_err());
+    let mut expected = items.clone();
+    expected[1].rejected = false;
+    assert_eq!(all()?, expected);
+    reopened
+        .discard_screenshot(&original.media_id)
+        .map_err(|error| format!("{error:?}"))?;
+    assert!(reopened.resume_delivery_at(original, 4_000).is_err());
+    assert_eq!(all()?, [items[0].clone()]);
+    Ok(())
 }

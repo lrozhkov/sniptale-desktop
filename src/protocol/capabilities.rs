@@ -108,6 +108,20 @@ pub(crate) struct NativeCapabilityLimits {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct NativeAppCapabilities {
     #[serde(
+        rename = "recordingSets",
+        default,
+        deserialize_with = "super::render::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) recording_sets: Option<super::recording_set::Limits>,
+    #[serde(
+        rename = "renderJobs",
+        default,
+        deserialize_with = "super::render::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) render_jobs: Option<super::render::RenderOffer>,
+    #[serde(
         rename = "eventAttachments",
         default,
         skip_serializing_if = "Option::is_none"

@@ -1,6 +1,6 @@
 //! Native-host bridge client for the resident agent pipe.
 
-#[cfg(all(windows, not(test)))]
+#[cfg(windows)]
 use std::{fmt, io};
 
 #[cfg(any(windows, test))]
@@ -8,7 +8,7 @@ use super::{
     auth_mac::challenge_response_hash,
     server::{BridgeAuthResponse, PipeAuthError, PipeChallenge, PipeSecret},
 };
-#[cfg(all(windows, not(test)))]
+#[cfg(windows)]
 use super::{name::PipeEndpointName, windows_pipe::WindowsPipe};
 
 #[cfg(any(windows, test))]
@@ -25,7 +25,7 @@ pub(crate) fn build_auth_response(
     })
 }
 
-#[cfg(all(windows, not(test)))]
+#[cfg(windows)]
 #[derive(Debug)]
 pub(crate) enum ResidentPipeConnectError {
     InvalidInstallId,
@@ -35,14 +35,14 @@ pub(crate) enum ResidentPipeConnectError {
     Other(io::Error),
 }
 
-#[cfg(all(windows, not(test)))]
+#[cfg(windows)]
 impl ResidentPipeConnectError {
     pub(crate) fn should_start_resident(&self) -> bool {
         matches!(self, Self::NotFound)
     }
 }
 
-#[cfg(all(windows, not(test)))]
+#[cfg(windows)]
 impl fmt::Display for ResidentPipeConnectError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -55,10 +55,10 @@ impl fmt::Display for ResidentPipeConnectError {
     }
 }
 
-#[cfg(all(windows, not(test)))]
+#[cfg(windows)]
 impl std::error::Error for ResidentPipeConnectError {}
 
-#[cfg(all(windows, not(test)))]
+#[cfg(windows)]
 pub(crate) fn connect_resident_pipe(
     install_id: &str,
 ) -> Result<WindowsPipe, ResidentPipeConnectError> {
@@ -67,16 +67,12 @@ pub(crate) fn connect_resident_pipe(
     WindowsPipe::connect_client(&endpoint).map_err(classify_connect_error)
 }
 
-#[cfg(all(windows, not(test)))]
-fn classify_connect_error(error: io::Error) -> ResidentPipeConnectError {
+#[cfg(windows)]
+pub(super) fn classify_connect_error(error: io::Error) -> ResidentPipeConnectError {
     match error.raw_os_error() {
         Some(2 | 3) => ResidentPipeConnectError::NotFound,
         Some(5) => ResidentPipeConnectError::PermissionDenied,
         Some(231) => ResidentPipeConnectError::Busy,
-        _ if error.kind() == io::ErrorKind::NotFound => ResidentPipeConnectError::NotFound,
-        _ if error.kind() == io::ErrorKind::PermissionDenied => {
-            ResidentPipeConnectError::PermissionDenied
-        }
         _ => ResidentPipeConnectError::Other(error),
     }
 }

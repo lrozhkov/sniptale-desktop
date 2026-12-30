@@ -1,6 +1,9 @@
 //! Immutable delivery-route metadata for screenshot transfer records.
 
-use super::{ScreenshotTransferRecord, ScreenshotTransferRecordError, ScreenshotTransferState};
+use super::{
+    ScreenshotReview, ScreenshotTransferRecord, ScreenshotTransferRecordError,
+    ScreenshotTransferState,
+};
 use crate::{
     capture::coordinates::PhysicalRect,
     protocol::{DeliveryRoute, OperationAuthority, ScreenshotMode},
@@ -44,9 +47,13 @@ impl ScreenshotTransferRecord {
             updated_at_ms: now_ms,
             mode: transfer.mode,
             filename: transfer.filename,
-            route_schema: Some(1),
+            route_schema: Some(if review_for(&transfer.delivery_route).is_some() {
+                2
+            } else {
+                1
+            }),
             authority: Some(transfer.authority),
-            delivery_route: Some(transfer.delivery_route),
+            delivery_route: Some(transfer.delivery_route.clone()),
             x: transfer.bounds.x,
             y: transfer.bounds.y,
             width: transfer.bounds.width,
@@ -56,6 +63,7 @@ impl ScreenshotTransferRecord {
             next_missing_chunk_index: 0,
             media_protection: None,
             open_editor: transfer.open_editor,
+            review: review_for(&transfer.delivery_route),
             retain_rejected_until_ms: None,
         };
         record.validate()?;
@@ -76,9 +84,13 @@ impl ScreenshotTransferRecord {
             updated_at_ms: now_ms,
             mode: transfer.mode,
             filename: transfer.filename,
-            route_schema: Some(1),
+            route_schema: Some(if review_for(&transfer.delivery_route).is_some() {
+                2
+            } else {
+                1
+            }),
             authority: Some(transfer.authority),
-            delivery_route: Some(transfer.delivery_route),
+            delivery_route: Some(transfer.delivery_route.clone()),
             x: transfer.bounds.x,
             y: transfer.bounds.y,
             width: transfer.bounds.width,
@@ -88,6 +100,7 @@ impl ScreenshotTransferRecord {
             next_missing_chunk_index: 0,
             media_protection: transfer.media_protection,
             open_editor: transfer.open_editor,
+            review: review_for(&transfer.delivery_route),
             retain_rejected_until_ms: None,
         };
         record.validate()?;
@@ -106,5 +119,19 @@ impl ScreenshotTransferRecord {
             && self.authority.as_ref() == Some(&transfer.authority)
             && self.delivery_route.as_ref() == Some(&transfer.delivery_route)
             && self.open_editor == transfer.open_editor
+    }
+}
+
+const fn review_for(route: &DeliveryRoute) -> Option<ScreenshotReview> {
+    if matches!(
+        route,
+        DeliveryRoute::DesktopDelivery {
+            ask_after_capture: true,
+            ..
+        }
+    ) {
+        Some(ScreenshotReview::Awaiting)
+    } else {
+        None
     }
 }

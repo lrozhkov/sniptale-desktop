@@ -167,16 +167,34 @@ exit {checkpoint_exit}
         spec.loader.exec_module(module)
         import shutil
 
-        for mutation in ("unknown", "permissions", "action", "trigger", "rebuild"):
+        for mutation in (
+            "unknown",
+            "permissions",
+            "action",
+            "trigger",
+            "rebuild",
+            "missing-engine",
+            "optional",
+            "scope",
+        ):
             with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 shutil.copytree(ROOT / ".github", root / ".github")
                 config = root / "tooling/configs/qa"
                 config.mkdir(parents=True)
                 shutil.copyfile(ROOT / "tooling/configs/qa/toolchain-lock.json", config / "toolchain-lock.json")
-                workflow = root / ".github/workflows/alpha-publish.yml"
+                browser_change = mutation in {"missing-engine", "optional", "scope"}
+                workflow = root / ".github/workflows" / ("checks.yml" if browser_change else "alpha-publish.yml")
                 value = json.loads(workflow.read_text())
-                if mutation == "unknown":
+                if browser_change:
+                    install = next(s for s in value["jobs"]["qa"]["steps"] if "playwright-core" in s.get("run", ""))
+                    if mutation == "missing-engine":
+                        install["run"] = install["run"].removesuffix(" webkit")
+                    elif mutation == "optional":
+                        install["continue-on-error"] = True
+                    else:
+                        install["if"] = "false"
+                elif mutation == "unknown":
                     (workflow.parent / "unknown.yml").write_text("{}")
                 elif mutation == "permissions":
                     value["permissions"] = {"contents": "write"}
@@ -190,6 +208,8 @@ exit {checkpoint_exit}
                 errors = []
                 with mock.patch.object(module, "ROOT", root):
                     module.validate_hosted_qa_policy(errors)
+                if browser_change:
+                    self.assertIn("UI checks require blocking Chromium and WebKit setup", errors)
                 self.assertTrue(errors, mutation)
 
     def test_windows_compilation_cache_rejects_unsafe_reuse(self) -> None:
@@ -270,6 +290,7 @@ exit {checkpoint_exit}
                     {
                         "schemaVersion": 1,
                         "technicalDebt": [],
+                        "acceptedToolRisks": [],
                         "exceptions": [
                             {
                                 "id": "debt.example",

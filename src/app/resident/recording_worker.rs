@@ -270,8 +270,9 @@ fn ignore_non_recording_command(command: &WorkerCommand) {
         | WorkerCommand::DiscardRecordingTelemetry { .. }
         | WorkerCommand::SnapshotRecordingTelemetry { .. }
         | WorkerCommand::PrepareManualAsset { .. }
+        | WorkerCommand::PublishManualSet(_)
         | WorkerCommand::PublishManualAsset { .. }
-        | WorkerCommand::RecoverPendingAssets
+        | WorkerCommand::RecoverPendingAssets(_)
         | WorkerCommand::ChooseMediaDestination { .. } => {}
         #[cfg(test)]
         WorkerCommand::TrayMenuCommandSelected { .. } => {}

@@ -146,7 +146,7 @@ impl<T: PcmChunkSource> InputBuffer<T> {
                         None
                     },
                 };
-                let normalized = match kind {
+                let mut normalized = match kind {
                     AudioInputKind::Microphone => {
                         mix_pcm_chunks(&single_plan, Some(chunk.as_input()), None)
                     }
@@ -155,6 +155,12 @@ impl<T: PcmChunkSource> InputBuffer<T> {
                     }
                 }
                 .map_err(PcmSourceError::Mix)?;
+                // Scale each complete input once. A packet may supply several mixed prefixes.
+                let input = single_plan
+                    .microphone
+                    .or(single_plan.system_loopback)
+                    .ok_or(PcmSourceError::Mix(PcmMixError::InvalidFormat))?;
+                apply_level(&mut normalized.bytes, input.level_percent)?;
                 self.next_input_timestamp = Some(next);
                 self.packet = Some(BufferedPacket {
                     chunk: normalized,
@@ -164,6 +170,22 @@ impl<T: PcmChunkSource> InputBuffer<T> {
             }
         }
     }
+}
+
+fn apply_level(bytes: &mut [u8], level: u8) -> Result<(), PcmSourceError> {
+    if level == 100 {
+        return Ok(());
+    }
+    if !(1..100).contains(&level) {
+        return Err(PcmSourceError::Mix(PcmMixError::InvalidFormat));
+    }
+    for pair in bytes.as_chunks_mut::<2>().0 {
+        let value = i16::from_le_bytes(*pair);
+        let sample = i16::try_from(i32::from(value) * i32::from(level) / 100)
+            .map_err(|_| PcmSourceError::Mix(PcmMixError::InvalidFormat))?;
+        *pair = sample.to_le_bytes();
+    }
+    Ok(())
 }
 
 fn validate_packet_budget(chunk: &OwnedPcmInputChunk) -> Result<(), PcmMixError> {

@@ -254,3 +254,103 @@ fn publication_recovery_refuses_an_existing_leaf_symlink() -> Result<(), String>
     );
     Ok(())
 }
+
+fn frozen_member(root: &std::path::Path) -> Result<(super::AssetPublishService, AssetJob), String> {
+    let template = prepare_manual_asset_job(
+        "base".to_owned(),
+        AssetFormat::Mp4,
+        "local".to_owned(),
+        root.to_path_buf(),
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let id = AssetJobId::parse("asset-recording-1".to_owned()).map_err(|e| format!("{e:?}"))?;
+    let job = template
+        .for_recording_member(id, "recording-2-camera.mp4".to_owned())
+        .map_err(|e| format!("{e:?}"))?;
+    let service =
+        super::AssetPublishService::open(root.join("jobs")).map_err(|e| format!("{e:?}"))?;
+    service.save_prepared(&job).map_err(|e| format!("{e:?}"))?;
+    service
+        .bind_prepared(job.id())
+        .map_err(|e| format!("{e:?}"))?;
+    Ok((service, job))
+}
+
+fn source() -> BytesSource {
+    BytesSource::new(b"\x00\x00\x00\x18ftypisom123456789012".to_vec())
+}
+
+#[test]
+fn group_retry_does_not_overwrite_or_duplicate() -> Result<(), String> {
+    let dir = tempdir().map_err(|e| e.to_string())?;
+    let (service, job) = frozen_member(dir.path())?;
+    let leaf = job.destination_leaf();
+    let name = dir.path().join(leaf);
+    let stamp = job.destination_stamp();
+    let publish = || service.publish_recording_member(job.id(), leaf, stamp, &mut source());
+    assert!(
+        service
+            .publish_recording_member(job.id(), leaf, [2; 32], &mut source())
+            .is_err()
+    );
+    assert!(
+        service
+            .publish_recording_member(job.id(), "sibling.mp4", stamp, &mut source())
+            .is_err()
+    );
+    assert!(!name.exists());
+    std::fs::write(&name, b"previous").map_err(|e| e.to_string())?;
+    assert!(publish().is_err());
+    assert_eq!(
+        std::fs::read(&name).map_err(|e| e.to_string())?,
+        b"previous"
+    );
+    std::fs::remove_file(&name).map_err(|e| e.to_string())?;
+    let receipt = publish().map_err(|e| format!("{e:?}"))?;
+    assert_eq!(receipt.sha256, source().sha256);
+    let mut again = source();
+    assert!(
+        service
+            .publish_recording_member(job.id(), leaf, stamp, &mut again)
+            .is_ok()
+    );
+    assert_eq!(again.offset, 0);
+    Ok(())
+}
+
+#[test]
+fn group_recovery_skips_verified_members() -> Result<(), String> {
+    let dir = tempdir().map_err(|e| e.to_string())?;
+    let (service, job) = frozen_member(dir.path())?;
+    let leaf = job.destination_leaf();
+    let name = dir.path().join(leaf);
+    let stamp = job.destination_stamp();
+    std::fs::write(&name, source().bytes).map_err(|e| e.to_string())?;
+    let mut retry = source();
+    service
+        .publish_recording_member(job.id(), leaf, stamp, &mut retry)
+        .map_err(|e| format!("{e:?}"))?;
+    assert_eq!(retry.offset, 0);
+    let after =
+        super::AssetPublishService::open(dir.path().join("jobs")).map_err(|e| format!("{e:?}"))?;
+    let renamed = dir.path().join("renamed.mp4");
+    std::fs::rename(&name, &renamed).map_err(|e| e.to_string())?;
+    assert!(
+        after
+            .publish_recording_member(job.id(), leaf, stamp, &mut retry)
+            .is_err()
+    );
+    assert!(!name.exists());
+    std::fs::write(&name, vec![2; source().bytes.len()]).map_err(|e| e.to_string())?;
+    assert!(
+        after
+            .publish_recording_member(job.id(), leaf, stamp, &mut retry)
+            .is_err()
+    );
+    assert_eq!(
+        std::fs::read(renamed).map_err(|e| e.to_string())?,
+        source().bytes
+    );
+    assert_eq!(retry.offset, 0);
+    Ok(())
+}

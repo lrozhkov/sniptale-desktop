@@ -178,6 +178,7 @@ if [[ "$channel" == "stable" && "$signing_mode" != "production" ]]; then
 fi
 
 if [[ "$signing_mode" == "production" ]]; then
+  export SNIPTALE_RELEASE_FLAVOR=release
   if [[ -z "$signing_cert_thumbprint" ]]; then
     printf 'Production signing requires --signing-cert-thumbprint or SNIPTALE_SIGNING_CERT_THUMBPRINT.\n' >&2
     exit 2
@@ -203,14 +204,12 @@ if [[ ! "$extension_origin" =~ $extension_origin_regex ]]; then
   exit 2
 fi
 
-if [[ -z "$product_version" ]]; then
-  product_version="$(awk -F\" '/^version = / { print $2; exit }' Cargo.toml)"
-fi
-
-if [[ -z "$product_version" ]]; then
-  printf 'Could not determine package version from Cargo.toml.\n' >&2
+declared_version="$(python3 tooling/release/windows/product_version.py)"
+if [[ -n "$product_version" && "$product_version" != "$declared_version" ]]; then
+  printf 'MSI ProductVersion must match Cargo.toml.\n' >&2
   exit 1
 fi
+product_version="$declared_version"
 
 if [[ -z "$out_dir" ]]; then
   out_dir=".tmp/release/windows-$channel"

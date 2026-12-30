@@ -6,7 +6,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -173,14 +173,24 @@ def validate_exact_scope(entry: dict[str, Any], errors: list[str]) -> None:
 
 
 def validate_registry(errors: list[str]) -> None:
-    registry = load_object(REGISTRY)
-    if registry.get("schemaVersion") != 1:
-        errors.append("exception registry schemaVersion must be 1")
-    debt = registry.get("technicalDebt")
     sys.path.insert(0, str(ROOT))
+    from tooling.qa.runtime.advisories import AdvisoryError, decode
     from tooling.qa.runtime.finding_registry import validate
+    from tooling.qa.runtime.tool_risks import LOCK, check_window, registered
 
-    errors.extend(validate(debt, ROOT))
+    registry = decode(REGISTRY.read_bytes())
+    try:
+        decision = registered(registry, decode(TOOL_VERSIONS.read_bytes()), decode(LOCK.read_bytes()))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        errors.append(f"exception registry acceptedToolRisks: {exc}")
+    else:
+        # A schema check never grants a decision. Only the live audit can do that.
+        if decision:
+            try:
+                check_window(datetime.now(UTC))
+            except AdvisoryError as exc:
+                print(f"WARNING acceptedToolRisks: {exc}")
+    errors.extend(validate(registry.get("technicalDebt"), ROOT))
     entries = registry.get("exceptions")
     if not isinstance(entries, list):
         errors.append("exception registry exceptions must be a list")
@@ -353,6 +363,10 @@ def validate_hosted_qa_policy(errors: list[str]) -> None:
         return
     pinned = {repo + "@" + item["commit"] for repo, item in lock["actions"].items()}
     pinned.add("actions/cache/save@" + lock["actions"]["actions/cache"]["commit"])
+    browser_setup = (
+        'source tooling/qa/runtime/script-tools-env.sh\nscript_tools_env "$PWD" --require-node\n'
+        "node ui/node_modules/playwright-core/cli.js install --with-deps chromium webkit"
+    )
     commands = {
         "python3 tooling/qa/runtime/toolchain.py --install-rust",
         "tooling/qa/installers/install-release-tools.sh",
@@ -363,7 +377,7 @@ def validate_hosted_qa_policy(errors: list[str]) -> None:
         "tooling/qa/wrappers/environment-audit.sh",
         "tooling/qa/wrappers/fast.sh",
         "tooling/qa/installers/install-script-tools.sh",
-        'source tooling/qa/runtime/script-tools-env.sh\nscript_tools_env "$PWD" --require-node\nnode ui/node_modules/playwright-core/cli.js install --with-deps chromium',
+        browser_setup,
         "python3 -m tooling.qa.runtime.lint_receipts --export .tmp/qa-artifacts/script-lint-proof.json",
         "python3 -m tooling.qa.runtime.script_lints --powershell-inventory",
         "& tooling/qa/runtime/lint-windows-powershell.ps1 -Repository (Get-Location).Path -Inventory .tmp/qa-reports/powershell-inventory.json",
@@ -562,6 +576,13 @@ def validate_hosted_qa_policy(errors: list[str]) -> None:
                 ):
                     errors.append("fast install, check and proof export order must remain blocking")
                 steps = workflow["jobs"]["qa"]["steps"]
+                browsers = [step for step in steps if step.get("run") == browser_setup]
+                if (
+                    len(browsers) != 1
+                    or browsers[0].get("if") != "steps.scope.outputs.ui == 'true'"
+                    or browsers[0].get("continue-on-error")
+                ):
+                    errors.append("UI checks require blocking Chromium and WebKit setup")
                 cache = [i for i, step in enumerate(steps) if step.get("name") == "Cache compiled Linux dependencies"]
                 images = [
                     i

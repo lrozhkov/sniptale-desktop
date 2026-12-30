@@ -60,15 +60,19 @@ impl BrowserTarget {
         })
     }
 
-    pub(crate) fn label(&self) -> String {
-        let family = match self.browser_family {
+    fn family(&self) -> &'static str {
+        match self.browser_family {
             BrowserFamily::Chrome => "Chrome",
             BrowserFamily::Edge => "Edge",
             BrowserFamily::Chromium => "Chromium",
             BrowserFamily::Unknown => "Browser",
-        };
+        }
+    }
+
+    pub(crate) fn label(&self) -> String {
         format!(
-            "{family} — {}",
+            "{} — {}",
+            self.family(),
             self.profile_key.chars().take(24).collect::<String>()
         )
     }
@@ -101,6 +105,7 @@ impl Default for BrowserTargetState {
 pub(crate) struct BrowserTargetRegistry {
     state: BrowserTargetState,
     path: Option<PathBuf>,
+    selection_generation: u64,
 }
 
 impl BrowserTargetRegistry {
@@ -108,14 +113,27 @@ impl BrowserTargetRegistry {
         Ok(Self {
             state: store::load(&path)?,
             path: Some(path),
+            selection_generation: 0,
         })
     }
     pub(crate) fn targets(&self) -> &[BrowserTarget] {
         &self.state.targets
     }
+
+    /// Registration order is persistent and append-only. A number is for display only.
+    pub(crate) fn destinations(&self) -> impl Iterator<Item = (String, String)> {
+        self.targets().iter().enumerate().map(|(index, target)| {
+            let label = format!("{} · #{}", target.family(), index + 1);
+            (target.id.clone(), label)
+        })
+    }
     pub(crate) fn default_target_id(&self) -> Option<&str> {
         self.state.default_target_id.as_deref()
     }
+    pub(crate) const fn selection_generation(&self) -> u64 {
+        self.selection_generation
+    }
+
     pub(crate) fn selected_target_id(&self) -> Option<&str> {
         self.state
             .delivery_target_id
@@ -168,9 +186,21 @@ impl BrowserTargetRegistry {
 
     fn commit(&mut self, candidate: BrowserTargetState) -> Result<(), BrowserTargetError> {
         validate(&candidate)?;
+        let selected = candidate
+            .delivery_target_id
+            .as_deref()
+            .or(candidate.default_target_id.as_deref());
+        let next = if self.selected_target_id() == selected {
+            self.selection_generation
+        } else {
+            self.selection_generation
+                .checked_add(1)
+                .ok_or(BrowserTargetError::Stale)?
+        };
         if let Some(path) = &self.path {
             store::save(path, &candidate)?;
         }
+        self.selection_generation = next;
         self.state = candidate;
         Ok(())
     }

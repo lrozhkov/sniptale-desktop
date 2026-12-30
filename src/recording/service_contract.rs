@@ -27,10 +27,16 @@ pub(crate) struct RecordingStartPolicy {
 pub(crate) struct RecordingStartRequest {
     pub(crate) operation_id: String,
     pub(crate) source: NativeRecordingSource,
+    /// Opaque local selection. It never enters the browser contract or transfer store.
+    pub(crate) window: Option<crate::capture::WindowBinding>,
+    /// Session-only devices and pinned windows. Never accept these from an extension.
+    pub(crate) set: Option<super::source_set::SourceSet>,
     pub(crate) authority: OperationAuthority,
     pub(crate) delivery_route: DeliveryRoute,
     pub(crate) settings_revision: String,
     pub(crate) requested_quality: NativeRequestedQualitySettings,
+    /// None selects a local video-only file without changing the saved audio preference.
+    pub(crate) audio_levels: Option<crate::audio::RecordingLevels>,
     pub(crate) include_cursor: bool,
     pub(crate) open_editor: bool,
     pub(crate) requested_at_epoch_ms: u64,
@@ -94,6 +100,7 @@ pub(crate) struct RecordingStoppedEvent {
 #[cfg(any(windows, test))]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ManualRecordingFinalizedEvent {
+    pub(crate) set: Option<super::transfer_store::SetToken>,
     pub(crate) delivery_route: crate::protocol::DeliveryRoute,
     pub(crate) recording_id: String,
     pub(crate) asset_job_id: String,

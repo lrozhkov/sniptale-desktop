@@ -1,8 +1,5 @@
 use super::*;
-use crate::tray::desktop::model::{
-    Availability, CaptureCapabilities, CaptureKind, CapturePhase, CaptureQuality, CaptureTargets,
-    Permission,
-};
+use crate::tray::desktop::model::{CaptureKind, CapturePhase, CaptureQuality};
 
 #[derive(Clone, Copy)]
 enum TickOutcome {
@@ -39,6 +36,7 @@ impl RecordingRunner for TickRunner {
             }
             TickOutcome::PublicationFailure => Ok(vec![RecordingCommandEvent::ManualFinalized(
                 crate::recording::ManualRecordingFinalizedEvent {
+                    set: None,
                     recording_id: self.recording.clone(),
                     asset_job_id: "fixture-job".to_owned(),
                     delivery_route: crate::protocol::DeliveryRoute::LocalAsset {
@@ -123,23 +121,10 @@ impl TickFixture {
         );
     }
     fn elapsed(&self) -> Result<u64, String> {
-        let available = Availability {
-            supported: true,
-            source_available: true,
-            permission: Permission::NotRequired,
-        };
         self.events
             .desktop
             .snapshot(
-                CaptureCapabilities {
-                    screenshot: available,
-                    video: available,
-                    targets: CaptureTargets {
-                        region: available,
-                        display: available,
-                        window: available,
-                    },
-                },
+                crate::app::resident::desktop::projection::tests::capabilities(),
                 CaptureQuality::High,
             )
             .map(|snapshot| snapshot.elapsed_ms)
@@ -163,9 +148,11 @@ fn owner_ticks_update_projection_and_terminal_ticks_release_worker_identity() ->
         runtime.tick(5000);
         if matches!(outcome, TickOutcome::Progress) {
             assert_eq!(fixture.elapsed()?, 1000);
+            assert_eq!(fixture.tray.elapsed_ms(), 1000);
             assert!(runtime.active_recording.is_some());
         } else {
             assert!(runtime.active_recording.is_none());
+            assert_eq!(fixture.tray.elapsed_ms(), 0);
             assert_eq!(
                 fixture.tray.status(),
                 crate::tray::TrayRecordingStatus::Idle

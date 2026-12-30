@@ -8,11 +8,16 @@ source "$ROOT/tooling/qa/runtime/script-tools-env.sh"
 script_tools_env "$ROOT" --require-node
 cd "$ROOT"
 mode=source
+if [[ $# -gt 1 ]]; then
+  printf 'Choose only one fast check mode.\n' >&2
+  exit 2
+fi
 case "${1:-}" in
   "") ;;
   --release) mode=release ;;
+  --local-dependencies) mode=local-dependencies ;;
   *)
-    printf 'Usage: fast.sh [--release]\n' >&2
+    printf 'Usage: fast.sh [--release | --local-dependencies]\n' >&2
     exit 2
     ;;
 esac

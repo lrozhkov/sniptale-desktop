@@ -15,6 +15,20 @@ pub(crate) enum BrowserMediaKind {
     Recording,
 }
 
+/// In-memory identity of a retained manual delivery. Never serialize this to a window.
+#[cfg(any(windows, test))]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct RetainedDelivery {
+    pub(crate) media_id: String,
+    pub(crate) kind: BrowserMediaKind,
+    pub(crate) route: DeliveryRoute,
+    pub(crate) rejected: bool,
+    pub(crate) created_ms: u64,
+    pub(crate) total_bytes: u64,
+    pub(crate) sha256: String,
+    pub(crate) duration_ms: Option<u64>,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum BrowserDeliveryError {
     Invalid,
@@ -55,6 +69,8 @@ struct Selection {
     target_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     histories: Option<RecordingHistoryBinding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    open_editor: Option<bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -82,6 +98,41 @@ impl BrowserDeliveryStore {
         route: &DeliveryRoute,
         target_id: &str,
     ) -> Result<(), BrowserDeliveryError> {
+        self.select_with_intent(media_id, kind, route, target_id, None, || true)
+    }
+
+    #[cfg(any(all(windows, not(test)), test))]
+    pub(crate) fn select_screenshot(
+        &self,
+        media_id: &str,
+        route: &DeliveryRoute,
+        target_id: &str,
+        open_editor: bool,
+        source_is_live: impl FnOnce() -> bool,
+    ) -> Result<(), BrowserDeliveryError> {
+        // A review is written only through the resident decision path. Serialize checks and
+        // reclaim an interrupted temporary write before retrying the same protected source.
+        static DECISION: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _decision = DECISION.lock().map_err(|_| BrowserDeliveryError::Io)?;
+        self.select_with_intent(
+            media_id,
+            BrowserMediaKind::Screenshot,
+            route,
+            target_id,
+            Some(open_editor),
+            source_is_live,
+        )
+    }
+
+    fn select_with_intent(
+        &self,
+        media_id: &str,
+        kind: BrowserMediaKind,
+        route: &DeliveryRoute,
+        target_id: &str,
+        open_editor: Option<bool>,
+        source_is_live: impl FnOnce() -> bool,
+    ) -> Result<(), BrowserDeliveryError> {
         if !valid_target_id(target_id) {
             return Err(BrowserDeliveryError::Invalid);
         }
@@ -90,12 +141,25 @@ impl BrowserDeliveryStore {
             return Err(BrowserDeliveryError::WrongTarget);
         }
         let path = self.path(media_id, kind)?;
-        if let Some(existing) = self.target(media_id, kind)? {
-            return if existing == target_id {
+        // ACK removes the source before its binding. Check in reverse order and never
+        // read the binding again after validation, even for an idempotent retry.
+        let existing = self.read_selection(media_id, kind)?;
+        if !source_is_live() {
+            return Err(BrowserDeliveryError::Invalid);
+        }
+        if let Some(existing) = existing {
+            return if existing.target_id == target_id && existing.open_editor == open_editor {
                 Ok(())
             } else {
                 Err(BrowserDeliveryError::WrongTarget)
             };
+        }
+        if open_editor.is_some() {
+            match fs::remove_file(path.with_extension("pending")) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Err(BrowserDeliveryError::Io),
+            }
         }
         fs::create_dir_all(&self.root).map_err(|_| BrowserDeliveryError::Io)?;
         let selection = Selection {
@@ -104,6 +168,7 @@ impl BrowserDeliveryStore {
             kind,
             target_id: target_id.to_owned(),
             histories: None,
+            open_editor,
         };
         self.write_selection(&selection, &path)
     }
@@ -146,6 +211,19 @@ impl BrowserDeliveryStore {
             .map(|selection| selection.target_id))
     }
 
+    pub(crate) fn screenshot_intent(
+        &self,
+        media_id: &str,
+    ) -> Result<Option<(String, bool)>, BrowserDeliveryError> {
+        Ok(self
+            .read_selection(media_id, BrowserMediaKind::Screenshot)?
+            .and_then(|selection| {
+                selection
+                    .open_editor
+                    .map(|intent| (selection.target_id, intent))
+            }))
+    }
+
     fn read_selection(
         &self,
         media_id: &str,
@@ -169,6 +247,7 @@ impl BrowserDeliveryStore {
             || selection.media_id != media_id
             || selection.kind != kind
             || !valid_target_id(&selection.target_id)
+            || (kind != BrowserMediaKind::Screenshot && selection.open_editor.is_some())
             || selection
                 .histories
                 .as_ref()
@@ -424,6 +503,7 @@ mod tests {
                 kind: BrowserMediaKind::Recording,
                 target_id: id.clone(),
                 histories: None,
+                open_editor: None,
             })?,
             serde_json::to_vec(&Selection {
                 version: 1,
@@ -431,6 +511,7 @@ mod tests {
                 kind: BrowserMediaKind::Recording,
                 target_id: id.clone(),
                 histories: None,
+                open_editor: None,
             })?,
         ] {
             fs::write(&path, &malformed)?;
@@ -507,4 +588,46 @@ mod cleanup_tests {
         );
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn screenshot_destination_and_editor_intent_are_one_immutable_choice()
+-> Result<(), BrowserDeliveryError> {
+    let directory = tempfile::tempdir().map_err(|_| BrowserDeliveryError::Io)?;
+    let store = BrowserDeliveryStore::open(directory.path().to_path_buf());
+    let target = "a".repeat(64);
+    let route = DeliveryRoute::DesktopDelivery {
+        asset_job_id: "job".to_owned(),
+        target_id: None,
+        ask_after_capture: true,
+    };
+    fs::write(
+        directory.path().join("screenshot-capture-1.pending"),
+        b"incomplete",
+    )
+    .map_err(|_| BrowserDeliveryError::Io)?;
+    store.select_screenshot("capture-1", &route, &target, true, || true)?;
+    let reopened = BrowserDeliveryStore::open(directory.path().to_path_buf());
+    reopened.select_screenshot("capture-1", &route, &target, true, || true)?;
+    assert_eq!(
+        reopened.screenshot_intent("capture-1")?,
+        Some((target.clone(), true))
+    );
+    assert_eq!(
+        reopened.select_screenshot("capture-1", &route, &target, false, || true),
+        Err(BrowserDeliveryError::WrongTarget)
+    );
+    assert_eq!(
+        reopened.select_screenshot("capture-1", &route, &"b".repeat(64), true, || true),
+        Err(BrowserDeliveryError::WrongTarget)
+    );
+    // A retry retained the original route before ACK deleted the source and binding.
+    reopened.remove_completed("capture-1", BrowserMediaKind::Screenshot)?;
+    assert_eq!(
+        reopened.select_screenshot("capture-1", &route, &target, true, || false),
+        Err(BrowserDeliveryError::Invalid)
+    );
+    assert_eq!(reopened.screenshot_intent("capture-1")?, None);
+    Ok(())
 }

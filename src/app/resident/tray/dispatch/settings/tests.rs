@@ -443,6 +443,36 @@ fn fs_profile(path: &Path) -> Result<Vec<u8>, std::io::Error> {
 }
 
 #[test]
+fn first_folder_offers_available_system_audio_without_overwriting_a_manual_choice()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::settings::{ManualAudioSource, UiPreferencesHealth};
+    let directory = tempdir()?;
+    let (active, mut model, _) = setup(directory.path())?;
+    let mut system_only = available_audio();
+    system_only.supports_microphone = false;
+    system_only.supports_mixed_audio = false;
+    let source = |model: &SettingsWindowModel| {
+        desktop_settings_snapshot(&active, model).map(|view| view.draft.audio_source_mode)
+    };
+    model
+        .show(&active, UiPreferencesHealth::Missing)
+        .map_err(|_| "first use")?;
+    model.refresh_audio_capabilities(available_audio());
+    assert_eq!(source(&model), Ok(ManualAudioSource::Mixed));
+    model.refresh_audio_capabilities(system_only.clone());
+    assert_eq!(source(&model), Ok(ManualAudioSource::System));
+    assert!(!model.dirty());
+    model.stage_manual_destination(
+        "destination".to_owned(),
+        directory.path().to_string_lossy().into_owned(),
+    );
+    model.refresh_audio_capabilities(system_only);
+    assert_eq!(source(&model), Ok(ManualAudioSource::Mixed));
+    assert!(!model.presentation().can_apply());
+    Ok(())
+}
+
+#[test]
 fn desktop_folder_cancel_is_distinct_from_an_earlier_selection()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::tray::desktop::settings::SettingsRequest;

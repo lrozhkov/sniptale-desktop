@@ -27,6 +27,8 @@ pub(crate) enum ShellActionId {
     ModeExtensionManaged,
     ModeManual,
     OpenSaveFolder,
+    OpenCapturePanel,
+    OpenResults,
     OpenExtensionSettings,
     RetryPendingSaves,
     DiscardPendingSaves,
@@ -35,7 +37,7 @@ pub(crate) enum ShellActionId {
 
 #[cfg(any(windows, test))]
 impl ShellActionId {
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 21] = [
         Self::ScreenshotScreen,
         Self::ScreenshotActiveWindow,
         Self::ScreenshotAllScreens,
@@ -51,6 +53,8 @@ impl ShellActionId {
         Self::ModeExtensionManaged,
         Self::ModeManual,
         Self::OpenSaveFolder,
+        Self::OpenCapturePanel,
+        Self::OpenResults,
         Self::OpenExtensionSettings,
         Self::RetryPendingSaves,
         Self::DiscardPendingSaves,
@@ -58,7 +62,7 @@ impl ShellActionId {
     ];
 
     pub(crate) fn as_str(self) -> &'static str {
-        debug_assert_eq!(Self::ALL.len(), 19);
+        debug_assert_eq!(Self::ALL.len(), 21);
         match self {
             Self::ScreenshotScreen => "screenshot-screen",
             Self::ScreenshotActiveWindow => "screenshot-active-window",
@@ -75,6 +79,8 @@ impl ShellActionId {
             Self::ModeExtensionManaged => "mode-extension-managed",
             Self::ModeManual => "mode-manual",
             Self::OpenSaveFolder => "open-save-folder",
+            Self::OpenCapturePanel => "open-capture-panel",
+            Self::OpenResults => "open-results",
             Self::OpenExtensionSettings => "open-extension-settings",
             Self::RetryPendingSaves => "retry-pending-saves",
             Self::DiscardPendingSaves => "discard-pending-saves",
@@ -118,6 +124,8 @@ impl ShellActionId {
             | Self::ModeExtensionManaged
             | Self::ModeManual
             | Self::OpenSaveFolder
+            | Self::OpenCapturePanel
+            | Self::OpenResults
             | Self::OpenExtensionSettings
             | Self::RetryPendingSaves
             | Self::DiscardPendingSaves
@@ -136,6 +144,10 @@ pub(crate) enum TrayActionKind {
     ResumeRecording,
     OpenGallery,
     OpenVideoEditor,
+    #[cfg(any(windows, test))]
+    OpenCapturePanel,
+    #[cfg(any(windows, test))]
+    OpenResults,
     #[cfg(any(windows, test))]
     OpenSaveFolder,
     #[cfg(any(windows, test))]

@@ -25,7 +25,13 @@ where
             return Ok(Vec::new());
         };
         let duration_ms = self.timeline.active_duration_ms(observed_epoch_ms);
-        if duration_ms >= self.start_policy.max_duration_ms {
+        if duration_ms >= self.start_policy.max_duration_ms
+            || self.runtime.source_ended()
+            || self
+                .active_set
+                .as_ref()
+                .is_some_and(super::super::transfer_store::ActiveSet::at_budget)
+        {
             self.session.apply_control(SessionRecordingControl::Stop)?;
             let observed_monotonic_ns = self.monotonic_clock.now_ns();
             self.timeline

@@ -26,7 +26,9 @@ Controlled fixtures cover screenshot success, pending capture, permission and sa
 
 Independent visual review accepted the browser corrections. The extra drag-handle Tab entry was corrected and accepted. The sandbox includes shared General, Capture, Video, Audio, and Shortcuts settings components. Browser fixtures demonstrate draft editing, Apply, Cancel, save failure, pending operations, and unavailable settings. The application connects these forms to Rust through the bounded tray queue. Profile validation and the existing mode barrier control Apply. Windows proof covers profile Apply, persistence, native window close, and reopening. Native folder selection and the remaining settings integration still require release proof.
 
-The common checkpoint now includes the frontend build, contract tests, and existing browser matrix. CI prepares the locked UI dependencies and matching Chromium revision. These checks do not start the VM.
+Checkpoint includes the [shared browser checks](../../ui/README.md#check-the-frontend). Fixtures cover system selection, cancellation, permission changes, unavailable targets, and Command and Super shortcuts. These checks do not start a VM.
+
+Keep native macOS support pending until a Mac is available. Build the Tauri application there with the shared frontend and a macOS target. Verify WKWebView, the menu bar, window focus, global shortcuts, and user directories. Test screen and audio access, refusal, cancellation, and revocation. Verify the signed and notarized application bundle on a clean system before release.
 
 The Windows-target Tauri adapter compiles. It defines typed commands, local-window authorization, scoped events, window destruction, and a returning event loop. The Windows resident now starts the Tauri event loop on its main thread. The Rust command entrypoint delegates to existing Manual coordination. The replaced Win32 capture/settings renderers and native catalog are removed. The folder picker, tray, consent, and settings validation remain with their existing owners. Native Tauri captions and frame theme now follow the application preferences. Windows-target Clippy passed with warnings denied. Exact capability variants remain available for future platform permission adapters. Their expectations include reasons and fail when stale.
 
@@ -49,6 +51,10 @@ The capture window now uses a transparent background and fits the shared toolbar
 Active-window capture uses the existing Windows foreground owner. Shared state contains only source availability. Rust refuses a missing window before capture side effects and restores the panel. Owner tests verify source mapping and refusal. Browser proof verifies the explanation, disabled Start, and recovery through another source. Independent visual review accepted this browser scope. Installed Windows proof published one PNG of a synthetic external window and verified its physical bounds and center color.
 
 Browser proof also exercises the application settings adapter through the official Tauri IPC mock. It covers owner refusal, retry, Apply, ordered preference writes, and unsaved-close confirmation. These mocks do not establish operating-system behavior.
+
+The redesign uses the Sniptale web Glass Toolbar, video inspector, and image editor's selection frame. Browser checks cover direct mode selection, stable recording controls, profile refusals, narrow layouts, and expanded RTL. They also cover reduced motion and forced colors. These screens use the shared Tauri components with browser fixtures.
+
+The redesign has no fresh installed Windows evidence. The native region frame, compositor transparency, and WebView motion still require inspection on Windows. The standard checkpoint includes a build and remains pending for this change.
 
 Windows proof uses the existing pinned Playwright client through WebView2 CDP. The isolated guest process receives the debugging environment. Normal application startup does not enable CDP. UI Automation discovers the native frame. Playwright operates the real components and Tauri client.
 

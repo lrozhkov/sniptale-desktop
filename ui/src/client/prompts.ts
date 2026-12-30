@@ -2,7 +2,8 @@ import { count, keys, object } from './validation.ts';
 export type PromptContent =
   | {kind:'connection'; extension:string; launcher:string; category:string}
   | {kind:'destination'; localSaved:boolean; targets:string[]}
-  | {kind:'quit-recording'};
+  | {kind:'export-job' | 'restore-export' | 'discard-export'; profile:string}
+  | {kind:'quit-recording' | 'discard-recording'};
 export type PromptView = {generation:number; content:PromptContent};
 export interface PromptClient { snapshot():Promise<PromptView>; reply(generation:number, choice:number):Promise<void>; dismiss():Promise<void> }
 function label(raw:unknown):string {
@@ -23,6 +24,13 @@ export function parsePromptView(raw:unknown):PromptView {
     if (typeof content.localSaved !== 'boolean' || !Array.isArray(content.targets) || content.targets.length > 16) throw new Error('Invalid destination prompt');
     return {generation, content:{kind:'destination', localSaved:content.localSaved, targets:content.targets.map(label)}};
   }
-  if (content.kind === 'quit-recording') { keys(content, ['kind']); return {generation, content:{kind:'quit-recording'}}; }
+  if (content.kind === 'export-job' || content.kind === 'restore-export' || content.kind === 'discard-export') {
+    keys(content, ['kind','profile']);
+    return {generation, content:{kind:content.kind, profile:label(content.profile)}};
+  }
+  if (content.kind === 'quit-recording' || content.kind === 'discard-recording') {
+    keys(content, ['kind']);
+    return {generation, content:{kind:content.kind}};
+  }
   throw new Error('Invalid prompt kind');
 }

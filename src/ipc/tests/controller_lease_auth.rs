@@ -285,9 +285,10 @@ fn release_is_owner_scoped_and_idempotent() -> Result<(), ControllerLeaseError> 
         "lease-1",
     )?;
 
-    assert!(!book.release(&observer));
-    assert!(book.release(&owner));
-    assert!(!book.release(&owner));
+    assert!(!book.release(&observer, "lease-1"));
+    assert!(!book.release(&owner, "superseded"));
+    assert!(book.release(&owner, "lease-1"));
+    assert!(!book.release(&owner, "lease-1"));
     assert!(matches!(
         book.validate(&owner, "lease-1", 2_000),
         Err(ControllerLeaseError::NoActiveLease)

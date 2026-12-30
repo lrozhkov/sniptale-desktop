@@ -19,6 +19,9 @@ MANIFEST = ROOT / "THIRD_PARTY_DEPENDENCIES.json"
 NOTICE_BUNDLE = ROOT / "THIRD_PARTY_NOTICES.md"
 LICENSE_DIR = ROOT / "LICENSES/third-party"
 EXPECTED_INPUTS = {
+    "tooling/release/legal/compositor/@noble__hashes-2.4.0.txt",
+    "tooling/release/legal/compositor/mediabunny-1.61.6.txt",
+    "tooling/release/legal/compositor/zod-4.6.7.txt",
     "ui/package.json",
     "ui/package-lock.json",
     "ui/src/styles/fonts/golos-ui/golos-ui-vf.woff2",
@@ -108,6 +111,20 @@ def contribution_policy_errors(policy: dict, contributing: str) -> list[str]:
     return errors
 
 
+def project_license_errors(policy: dict, cargo: dict, licenses: dict, ui: dict, lock: dict) -> list[str]:
+    errors: list[str] = []
+    spdx = policy["project"]["license"]
+    source = policy["licenseSource"]
+    if source["recordedEdits"] or source["templateSha256"] != policy["trackedDigests"]["LICENSE"]:
+        errors.append("LICENSE must match the upstream text without changes")
+    if spdx != "AGPL-3.0-or-later" or any(package.get("license") != spdx for package in (ui, lock)):
+        errors.append("Desktop and UI license identities must match AGPL-3.0-or-later")
+    exception = {"name": cargo["name"], "version": "=" + cargo["version"], "allow": [spdx]}
+    if licenses.get("exceptions") != [exception] or spdx in licenses.get("allow", []):
+        errors.append("license exception must cover only the exact Desktop package")
+    return errors
+
+
 def validate_static() -> list[str]:
     errors: list[str] = []
     required = [POLICY, ROOT / "LICENSE", ROOT / "NOTICE", ROOT / "CONTRIBUTING.md", MANIFEST, NOTICE_BUNDLE]
@@ -124,6 +141,9 @@ def validate_static() -> list[str]:
     if cargo.get("publish") is not False:
         errors.append("Cargo publish must stay false to prevent accidental registry publication")
     license_policy = deny.get("licenses", {})
+    ui = json.loads((ROOT / "ui/package.json").read_text(encoding="utf-8"))
+    lock = json.loads((ROOT / "ui/package-lock.json").read_text(encoding="utf-8"))
+    errors.extend(project_license_errors(policy, cargo, license_policy, ui, lock["packages"][""]))
     if license_policy.get("include-build") is not True or license_policy.get("include-dev") is not True:
         errors.append("cargo-deny license audit must include build and dev dependencies")
     if license_policy.get("private", {}).get("ignore") is not False:
@@ -138,6 +158,8 @@ def validate_static() -> list[str]:
     notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
     if policy["project"]["name"] not in notice or policy["project"]["copyright"] not in notice:
         errors.append("NOTICE differs from project identity")
+    if policy["project"]["license"] not in notice:
+        errors.append("NOTICE must identify the current Desktop license")
     contributing = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     errors.extend(contribution_policy_errors(policy, contributing))
 

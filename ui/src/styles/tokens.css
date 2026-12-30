@@ -9,107 +9,123 @@
   src: url('./fonts/golos-ui/golos-ui-vf.woff2') format('woff2');
 }
 
-/* Semantic values follow Sniptale web's design tokens and toolbar rules. */
+/* Match the Sniptale web interface roles in packages/ui/src/styles/design-tokens.css. */
 :root {
   font-family: 'Sniptale Interface', 'Segoe UI', sans-serif;
   font-size: 14px;
   font-weight: 400;
   line-height: 20px;
   color-scheme: light;
-  --canvas: #f6f2ed;
-  --panel: #fffcf8;
-  --input: #f4f4f5;
-  --hover: #e8e2da;
-  --active-row: #e6e0d8;
-  --menu: #fffcf8;
-  --hover-border: #c6beb4;
-  --choice-mark: #9a3412;
-  --selected: #d3cdc4;
-  --text: #27272a;
-  --muted: #4b5563;
-  --subtle: #a1a1aa;
-  --line: #e4e4e7;
-  --accent: #ea580c;
-  --focus: #5c6370;
-  --danger: #b91c1c;
-  --on-primary: #ffffff;
-  --primary: #27272a;
-  --preview: #f0e9e2;
-  --toolbar-shadow: 0 14px 28px -18px rgb(0 0 0 / 24%), 0 5px 12px -9px rgb(0 0 0 / 16%);
-  --menu-shadow: 0 8px 28px #43281825;
+  --canvas: #edf0f5;
+  --panel: #fff;
+  --hover: #f3f5fa;
+  --input: #f2f4f8;
+  --field-hover: #e9edf6;
+  --field-border: #dce1eb;
+  --field-selected: #e1e5f4;
+  --focus: #737d98;
+  --text: #1d2336;
+  --text-strong: #111625;
+  --muted: #525d75;
+  --subtle: #616c84;
+  --accent: #4d49c5;
+  --accent-emphasis: #3935ab;
+  --on-primary: #fff;
+  --tint-strength: 10%;
+  --recording: #e11d48;
+  --danger: #b3173f;
+  --success: #12654f;
+  --warning: #8a4815;
+  --shadow: rgb(29 35 54 / 14%);
+
+  --menu: var(--panel);
+  --glass-panel: var(--panel);
+  --line: var(--field-border);
+  --active-row: var(--field-hover);
+  --selected: var(--field-selected);
+  --surface-edge: color-mix(in srgb, var(--field-border) 80%, var(--panel));
+  --hover-border: color-mix(in srgb, var(--focus) 42%, var(--field-border));
+  --selection-edge: var(--accent);
+  --selection-surface: color-mix(in srgb, var(--accent) var(--tint-strength), var(--panel));
+  --choice-mark: var(--accent-emphasis);
+  --primary: var(--accent);
+  --primary-hover: var(--accent-emphasis);
+  --primary-pressed: color-mix(in srgb, var(--primary-hover) 84%, var(--text-strong));
+  --preview: color-mix(in srgb, var(--canvas) 96%, var(--text));
+  --toolbar-shadow: 0 1px 2px var(--shadow), 0 3px 7px -2px var(--shadow);
+  --menu-shadow: 0 1px 2px var(--shadow), 0 3px 6px -2px var(--shadow);
+  --group: color-mix(in srgb, var(--panel) 60%, var(--input));
   --control-size: 32px;
   --control-padding: 6px 8px;
   --control-gap: 6px;
   --icon-size: 16px;
   --font-control-size: 13px;
   --font-control-line: 18px;
-  --preview-light-panel: #fffcf8;
-  --preview-light-border: #e4ded7;
-  --preview-light-line: #d6d0ca;
-  --preview-light-heading: #47434a;
-  --preview-dark-panel: #18181b;
-  --preview-dark-border: #303034;
-  --preview-dark-line: #3f3f46;
-  --preview-dark-heading: #dedee3;
-  --radius: 4px;
-  --toolbar-radius: 14px;
-  --duration: 150ms;
+  --radius: var(--control-radius);
+  --control-radius: 6px;
+  --surface-radius: 8px;
+  --toolbar-radius: 12px;
+  --surface-duration: 170ms;
+  --duration: 120ms;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --canvas: #09090b;
-  --panel: #18181b;
-  --input: #242427;
-  --hover: #303036;
-  --active-row: #393940;
-  --menu: #222225;
-  --hover-border: #56565f;
-  --choice-mark: #fdba74;
-  --selected: #3b3b43;
-  --text: #f4f4f5;
-  --muted: #bcbcc4;
-  --subtle: #71717a;
-  --line: #303034;
-  --accent: #f97316;
-  --focus: #d4d4dc;
-  --danger: #fca5a5;
-  --on-primary: #18181b;
-  --primary: #eeeef0;
-  --preview: #202023;
-  --toolbar-shadow: 0 14px 28px -18px rgb(0 0 0 / 70%), 0 5px 12px -9px rgb(0 0 0 / 70%);
-  --menu-shadow: 0 8px 28px #0008;
+  --canvas: #151720;
+  --panel: #20222c;
+  --hover: #313546;
+  --input: #2b2e3c;
+  --field-hover: #363a4c;
+  --field-border: #424557;
+  --field-selected: #414559;
+  --focus: #989fb8;
+  --text: #ebeef7;
+  --text-strong: #fff;
+  --muted: #b5bed1;
+  --subtle: #a4adc4;
+  --accent: #b4b2ff;
+  --accent-emphasis: #cfcdff;
+  --on-primary: #151720;
+  --tint-strength: 17%;
+  --recording: #ef4444;
+  --danger: #ff9bb0;
+  --success: #74d7b3;
+  --warning: #ffc37f;
+  --shadow: rgb(0 0 0 / 32%);
 }
 }
 
 @layer base {
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--canvas); color: var(--text); }
+:root:not([data-theme]) body, :root[data-floating-window] body { background: transparent; }
 button, select, input { font: inherit; }
 button { font-size: var(--font-control-size); line-height: var(--font-control-line); font-weight: 400; user-select: none; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .45; }
 button, a, input { -webkit-tap-highlight-color: transparent; }
 :focus { outline: none; }
-::selection { background: var(--selected); color: var(--text); }
+::selection { background: var(--accent); color: var(--on-primary); }
 input, textarea { caret-color: var(--accent); }
 * { scrollbar-color: var(--subtle) var(--canvas); scrollbar-width: thin; }
 svg { inline-size: var(--icon-size); block-size: var(--icon-size); flex-shrink: 0; stroke-width: 1.75; }
 a { color: inherit; text-decoration: none; text-underline-offset: 3px; }
 h1, h2, p { margin: 0; }
+.visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 @layer accessibility {
   :root[data-input-mode='keyboard'] :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  :root[data-input-mode='keyboard'] :is(.menu-surface button, .dialog-destinations button):focus-visible { outline-offset: -2px; }
   :root[data-input-mode='keyboard'] :is(.source-option, .quality-option, .settings-theme-choice):has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
   :root[data-input-mode='pointer'] :focus { outline: none; }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
-    button[data-down='true'] > :is(span, svg), .capture-mode-switch[data-down='true'] > span > svg { transform: none; }
+    *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
+    button[data-down='true'] > :is(span, svg), .capture-mode-switch button[data-down='true'] > svg { transform: none; }
   }
   @media (forced-colors: active) {
     button { border: 1px solid ButtonText; }
     .choice-check[data-selected='true'], .source-option:has(input:checked) .choice-check { color: Highlight; }
-    .capture-mode-switch > span[data-active='true'], .quality-option:has(input:checked), .settings-theme-choice:has(input:checked) .theme-swatch { outline: 2px solid Highlight; }
+    .capture-mode-switch button[aria-pressed='true'], .quality-option:has(input:checked), .settings-theme-choice:has(input:checked) .theme-swatch { outline: 2px solid Highlight; }
   }
 }

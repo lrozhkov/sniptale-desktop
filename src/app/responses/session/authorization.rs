@@ -7,6 +7,15 @@ impl NativeHostSession {
         controller_lease_id: &str,
         now_epoch_ms: u64,
     ) -> ActiveLeaseValidation {
+        if !self.handshake_accepted
+            || self.controller_lease_id.as_deref() != Some(controller_lease_id)
+        {
+            return ActiveLeaseValidation::Invalid;
+        }
+        #[cfg(any(windows, test))]
+        if self.connection_retired {
+            return ActiveLeaseValidation::Invalid;
+        }
         let Some(controller) = self.active_controller.as_ref() else {
             return ActiveLeaseValidation::Invalid;
         };

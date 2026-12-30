@@ -3,7 +3,7 @@
   "version": "0.1.1-alpha.1",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "scripts": {
     "sandbox": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
@@ -23,7 +23,7 @@
     "@floating-ui/react-dom": "2.1.9"
   },
   "devDependencies": {
-    "vite": "8.3.5",
+    "vite": "8.3.8",
     "typescript": "6.0.3",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
@@ -32,6 +32,6 @@
     "@types/node": "24.19.2"
   },
   "overrides": {
-    "rolldown": "1.2.15"
+    "rolldown": "1.2.18"
   }
 }

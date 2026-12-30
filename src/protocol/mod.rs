@@ -9,6 +9,8 @@ mod operation_route;
 mod parse;
 mod platform;
 pub(crate) mod recording;
+pub(crate) mod recording_set;
+pub(crate) mod render;
 #[cfg(test)]
 mod tests;
 mod validate;
@@ -32,14 +34,12 @@ pub(crate) use control::handshake::ConnectionIntent;
 pub(crate) use control::handshake::{
     AppHelloMessage, DesktopAppIdentity, DesktopSettingsAuthority, ExtensionHelloMessage,
 };
-#[cfg(any(windows, test))]
-pub(crate) use control::media_commands::AppCommandAcceptedMessage;
-#[cfg(any(windows, test))]
-pub(crate) use control::media_commands::RecordingControl;
 pub(crate) use control::media_commands::{
     AcceptedOperation, ExtensionRecordingControlCommandMessage,
     ExtensionRecordingStartCommandMessage, ExtensionScreenshotCaptureCommandMessage,
 };
+#[cfg(any(windows, test))]
+pub(crate) use control::media_commands::{AppCommandAcceptedMessage, RecordingControl};
 pub(crate) use control::settings::{
     AppSettingsAcceptedMessage, ExtensionSettingsSyncMessage, NativeEffectiveSettings,
     NativeSettingsSnapshot,
@@ -85,7 +85,9 @@ pub(crate) use media::screenshot::{
 };
 #[cfg(any(windows, test))]
 pub(crate) use operation_route::{DeliveryRoute, OperationAuthority};
-pub(crate) use parse::{parse_wire_message, parse_wire_message_with_limit};
+#[cfg(test)]
+pub(crate) use parse::parse_wire_message;
+pub(crate) use parse::{parse_browser_message, parse_wire_message_with_limit};
 pub(crate) use platform::{
     NativeArch, NativeAutostartMethod, NativeAutostartState, NativeDisplayServer,
     NativeInstallState, NativePackageIntegrity, NativePackageKind, NativePlatform,
@@ -103,8 +105,6 @@ pub(crate) use recording::NativeRequestedQualitySettings;
 pub(crate) use recording::{
     NativeAudioSourceMode, NativeEffectiveEncoder, NativeVideoFrameRate, NativeVideoQuality,
 };
-#[cfg(test)]
-pub(crate) use versions::EXTENSION_TO_HOST_CHROMIUM_MAX_MESSAGE_BYTES;
 pub(crate) use versions::{
     CACHE_SCHEMA_VERSION, CHUNK_RAW_BYTES, EXTENSION_TO_HOST_MAX_MESSAGE_BYTES,
     HOST_TO_EXTENSION_MAX_MESSAGE_BYTES, MIN_SUPPORTED_EXTENSION_VERSION, PROTOCOL_VERSION,
@@ -112,6 +112,8 @@ pub(crate) use versions::{
 };
 #[cfg(any(windows, test))]
 pub(crate) use versions::{CHUNK_MAX_BASE64_CHARS, MESSAGE_TARGET_MAX_JSON_UTF8_BYTES};
+#[cfg(test)]
+pub(crate) use versions::{EXTENSION_TO_HOST_CHROMIUM_MAX_MESSAGE_BYTES, native_handshake_fixture};
 pub(crate) use wire::WireMessage;
 pub(crate) mod recording_events;
 pub(crate) mod trajectory;

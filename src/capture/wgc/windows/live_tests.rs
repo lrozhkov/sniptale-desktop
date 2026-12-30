@@ -7,7 +7,7 @@ use super::{apartment::WinrtApartment, readback::request_borderless_access};
 fn live_windows_process_receives_borderless_capture_access() -> Result<(), String> {
     let _winrt = WinrtApartment::initialize()
         .map_err(|error| format!("WinRT initialization failed: {error:?}"))?;
-    if request_borderless_access() {
+    if request_borderless_access() == Some(true) {
         Ok(())
     } else {
         Err("Windows did not grant borderless capture access".to_owned())

@@ -37,6 +37,15 @@ where
     }
 }
 
+impl<A: RecordingAudioSource> RecordingAudioSource for Option<A> {
+    fn next_audio_sample(&mut self) -> Result<RecordingAudioPoll, RecordingWorkerError> {
+        self.as_mut().map_or(
+            Ok(RecordingAudioPoll::Drained),
+            RecordingAudioSource::next_audio_sample,
+        )
+    }
+}
+
 const fn worker_error(_error: PcmSourceError) -> RecordingWorkerError {
     RecordingWorkerError::AudioSource
 }
@@ -50,6 +59,12 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn silent_recording_has_no_pending_audio() {
+        let mut source: Option<RecordingPcmAudioSource<FakeMixedPcmSource>> = None;
+        assert_eq!(source.next_audio_sample(), Ok(RecordingAudioPoll::Drained));
+    }
 
     #[test]
     fn recording_pcm_audio_source_maps_mixed_chunks_to_worker_samples() {

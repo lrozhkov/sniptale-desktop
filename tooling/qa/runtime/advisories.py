@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -12,7 +13,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 
@@ -126,37 +127,36 @@ def identifiers(value: Any) -> list[str]:
     return sorted(set(value))
 
 
+def _osv_records(query: dict[str, Any], fetch: Fetch) -> Iterator[dict[str, Any]]:
+    # Independent bounded pages preserve exact query identity and reject incomplete results.
+    current = dict(query)
+    seen: set[str] = set()
+    for _ in range(8):
+        value = fetch("https://api.osv.dev/v1/query", current)
+        if set(value) - {"vulns", "next_page_token"}:
+            raise AdvisoryError("unexpected OSV response fields")
+        records = value.get("vulns", [])
+        if not isinstance(records, list) or not all(isinstance(item, dict) for item in records):
+            raise AdvisoryError("invalid OSV vulnerability records")
+        identifiers([item.get("id") for item in records])
+        yield from records
+        if "next_page_token" not in value:
+            return
+        token = value["next_page_token"]
+        if not isinstance(token, str) or not 0 < len(token) <= 4096 or token in seen:
+            raise AdvisoryError("invalid OSV pagination")
+        seen.add(token)
+        current = {**query, "page_token": token}
+    raise AdvisoryError("OSV pagination exceeds budget")
+
+
 def osv_queries(queries: list[dict[str, Any]], fetch: Fetch = request_json) -> list[list[str]]:
     if not 1 <= len(queries) <= 100:
         raise AdvisoryError("invalid OSV query count")
-    results: list[list[str]] = []
-    for query in queries:
-        # Independent bounded pages preserve exact query identity and reject incomplete results.
-        found: list[str] = []
-        current = dict(query)
-        seen: set[str] = set()
-        for _ in range(8):
-            value = fetch("https://api.osv.dev/v1/query", current)
-            if set(value) - {"vulns", "next_page_token"}:
-                raise AdvisoryError("unexpected OSV response fields")
-            records = value.get("vulns", [])
-            if not isinstance(records, list) or not all(isinstance(item, dict) for item in records):
-                raise AdvisoryError("invalid OSV vulnerability records")
-            found.extend(identifiers([item.get("id") for item in records]))
-            token = value.get("next_page_token")
-            if token is None:
-                results.append(identifiers(found))
-                break
-            if not isinstance(token, str) or not 0 < len(token) <= 4096 or token in seen:
-                raise AdvisoryError("invalid OSV pagination")
-            seen.add(token)
-            current = {**query, "page_token": token}
-        else:
-            raise AdvisoryError("OSV pagination exceeds budget")
-    return results
+    return [identifiers([item["id"] for item in _osv_records(query, fetch)]) for query in queries]
 
 
-def cpython_query(version: str, fetch: Fetch = request_json) -> list[str]:
+def cpython_query(version: str, fetch: Fetch = request_json) -> tuple[str, dict[str, str]]:
     if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) is None:
         raise AdvisoryError("CPython audit requires an exact stable release")
     reference = fetch("https://api.github.com/repos/python/cpython/git/ref/tags/v" + version, None)
@@ -169,7 +169,15 @@ def cpython_query(version: str, fetch: Fetch = request_json) -> list[str]:
         ):
             raise AdvisoryError("invalid CPython release reference")
         if obj.get("type") == "commit":
-            return osv_queries([{"commit": obj["sha"]}], fetch)[0]
+            fingerprints = {}
+            for record in _osv_records({"commit": obj["sha"]}, fetch):
+                if record["id"] in fingerprints or len(fingerprints) >= 4000:
+                    raise AdvisoryError("duplicate or excessive CPython findings")
+                canonical = json.dumps(
+                    record, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+                )
+                fingerprints[record["id"]] = hashlib.sha256(canonical.encode()).hexdigest()
+            return obj["sha"], fingerprints
         if obj.get("type") != "tag":
             raise AdvisoryError("CPython release reference is not a commit or tag")
         reference = fetch("https://api.github.com/repos/python/cpython/git/tags/" + obj["sha"], None)

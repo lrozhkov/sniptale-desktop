@@ -46,19 +46,28 @@ pub(super) fn run_pipe_forwarding_bridge(
     verify_current_runtime_manifest_identity().map_err(NativeHostRunError::InstallIdentityDrift)?;
     log_phase(log, "hello-read", "reading initial browser handshake");
     let identity = expected_install_identity();
-    let initial = crate::ipc::with_blocking_read_deadline(Duration::from_secs(15), || {
+    let initial = match crate::ipc::with_blocking_read_deadline(Duration::from_secs(15), || {
         super::startup::read_initial_browser_handshake(reader, extension_origin)
     })
     .map_err(|_| super::startup::InitialBrowserHandshakeError::Frame)
     .and_then(|result| result)
-    .map_err(|error| {
-        log_phase(
-            log,
-            error.phase(),
-            &format!("initial browser handshake rejected: {error:?}"),
-        );
-        NativeHostRunError::PipeAuthenticationUnavailable
-    })?;
+    {
+        Ok(initial) => initial,
+        Err(error) => {
+            log_phase(
+                log,
+                error.phase(),
+                &format!("initial browser handshake rejected: {error:?}"),
+            );
+            if let super::startup::InitialBrowserHandshakeError::Incompatible(kind) = error {
+                return write_startup_response(
+                    writer,
+                    &crate::app::responses::handshake_refusal(kind),
+                );
+            }
+            return Err(NativeHostRunError::PipeAuthenticationUnavailable);
+        }
+    };
     log_phase(
         log,
         "browser-startup-preference",
@@ -73,14 +82,7 @@ pub(super) fn run_pipe_forwarding_bridge(
             crate::app::responses::app_hello(),
             crate::app::responses::connection_closed(),
         ] {
-            let payload = serde_json::to_vec(&value)
-                .map_err(|_| NativeHostRunError::PipeAuthenticationUnavailable)?;
-            crate::ipc::write_payload(
-                writer,
-                &payload,
-                crate::protocol::HOST_TO_EXTENSION_MAX_MESSAGE_BYTES,
-            )
-            .map_err(|_| NativeHostRunError::PipeAuthenticationUnavailable)?;
+            write_startup_response(writer, &value)?;
         }
         return Ok(());
     }
@@ -139,6 +141,20 @@ pub(super) fn run_pipe_forwarding_bridge(
     )?;
     log_phase(log, "forwarded", "native messaging forwarding completed");
     Ok(())
+}
+
+fn write_startup_response(
+    writer: &mut impl Write,
+    value: &serde_json::Value,
+) -> Result<(), NativeHostRunError> {
+    let payload =
+        serde_json::to_vec(value).map_err(|_| NativeHostRunError::PipeAuthenticationUnavailable)?;
+    crate::ipc::write_payload(
+        writer,
+        &payload,
+        crate::protocol::HOST_TO_EXTENSION_MAX_MESSAGE_BYTES,
+    )
+    .map_err(|_| NativeHostRunError::PipeAuthenticationUnavailable)
 }
 
 fn log_phase(log: Option<&dyn NativeHostRuntimeLog>, phase: &'static str, message: &str) {

@@ -29,11 +29,20 @@ use crate::app::bridge::session::AgentPipeSessionError;
 
 const SESSION_MODE_EPOCH_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
+// Keep the state transition and its complete write in the same order. For
+// example, a local delivery cannot overtake the lease that authorized it.
+// No reader holds this lock while waiting for bytes from the browser.
+pub(super) struct Connection<'a, W, E> {
+    pub(super) session: NativeHostSession,
+    pub(super) effects: &'a mut E,
+    pub(super) writer: W,
+}
+
 pub(super) fn run_authenticated_agent_pipe_session<R, W, S>(
     mut reader: R,
     writer: W,
     authenticated: &mut AuthenticatedPipeSession,
-    effects: &mut impl NativeHostSideEffects,
+    effects: &mut (impl NativeHostSideEffects + Send),
     events: mpsc::Receiver<AgentOutboundEvent>,
     shared_state: NativeHostSharedState,
     runtime: AuthenticatedSessionRuntime<'_, S>,
@@ -51,8 +60,11 @@ where
     if session.desktop_owned() {
         session.bind_authenticated_origin(&authenticated.extension_origin);
     }
-    let session = Arc::new(Mutex::new(session));
-    let writer = Arc::new(Mutex::new(writer));
+    let connection = Mutex::new(Connection {
+        session,
+        effects,
+        writer,
+    });
     let running = Arc::new(AtomicBool::new(true));
     let writer_error = Arc::new(Mutex::new(None));
     let runtime_log = runtime.log;
@@ -61,22 +73,24 @@ where
 
     let result = thread::scope(|scope| {
         let (watchdog_stop_sender, watchdog_stop_receiver) = mpsc::sync_channel(1);
-        let outbound_session = Arc::clone(&session);
+        let outbound = &connection;
+        let stop_reader = runtime_shutdown.clone();
         let outbound_running = Arc::clone(&running);
-        let outbound_writer = Arc::clone(&writer);
         let outbound_error = Arc::clone(&writer_error);
         let outbound_log = logging::clone_log_sink(runtime_log);
         let outbound_mode_epoch = runtime.mode_epoch.clone();
         scope.spawn(move || {
             run_outbound_event_forwarder(
                 &events,
-                &outbound_session,
-                &outbound_writer,
+                outbound,
                 &outbound_running,
                 &outbound_error,
                 outbound_log.as_ref(),
                 outbound_mode_epoch.as_ref(),
             );
+            if outbound_error.lock().is_ok_and(|error| error.is_some()) {
+                stop_reader.shutdown_agent_read();
+            }
         });
 
         if let Some(mode_epoch) = runtime.mode_epoch.clone() {
@@ -118,28 +132,23 @@ where
             progress: runtime_progress,
             mode_epoch: runtime.mode_epoch.as_ref(),
         };
-        let result = run_forwarded_payload_reader(
-            &mut reader,
-            &writer,
-            &session,
-            authenticated,
-            effects,
-            &reader_runtime,
-        );
+        let result =
+            run_forwarded_payload_reader(&mut reader, &connection, authenticated, &reader_runtime);
         running.store(false, Ordering::Release);
         let _ = watchdog_stop_sender.try_send(());
         result
     });
-    let released_current_controller_generation = session
-        .lock()
+    let released_current_controller_generation = connection
+        .into_inner()
         .ok()
-        .and_then(|mut session| session.release_controller_lease());
+        .and_then(|mut state| state.session.release_controller_lease());
     if let Some(generation) = released_current_controller_generation {
         let _ = effects.mark_tray_connection_disconnected(generation);
     }
     result?;
     if let Ok(mut error) = writer_error.lock()
         && let Some(error) = error.take()
+        && !super::writer::is_closed_transport(&error)
     {
         return Err(error);
     }

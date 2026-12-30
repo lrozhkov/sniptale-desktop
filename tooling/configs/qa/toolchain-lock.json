@@ -394,10 +394,10 @@
     },
     {
       "name": "cookie",
-      "version": "0.18.2",
-      "checksum": "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87",
-      "publishedAt": "2026-08-08T23:05:00.166238Z",
-      "source": "https://crates.io/api/v1/crates/cookie/0.18.2"
+      "version": "0.18.4",
+      "checksum": "6d1051564d50bd034562c2205b1757823903e6bdf5f9cc4b0bb1d3d757889010",
+      "publishedAt": "2026-12-11T14:37:31.774193Z",
+      "source": "https://crates.io/api/v1/crates/cookie/0.18.4"
     },
     {
       "name": "core-foundation",
@@ -800,10 +800,10 @@
     },
     {
       "name": "form_urlencoded",
-      "version": "1.2.2",
-      "checksum": "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf",
-      "publishedAt": "2025-08-21T08:47:43.939560Z",
-      "source": "https://crates.io/api/v1/crates/form_urlencoded/1.2.2"
+      "version": "1.2.3",
+      "checksum": "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e",
+      "publishedAt": "2026-11-20T23:02:49.484853Z",
+      "source": "https://crates.io/api/v1/crates/form_urlencoded/1.2.3"
     },
     {
       "name": "futures-channel",
@@ -2158,10 +2158,10 @@
     },
     {
       "name": "serde_json",
-      "version": "1.0.154",
-      "checksum": "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6",
-      "publishedAt": "2026-10-11T15:31:46.076577Z",
-      "source": "https://crates.io/api/v1/crates/serde_json/1.0.154"
+      "version": "1.0.157",
+      "checksum": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
+      "publishedAt": "2026-12-07T03:08:15.10803Z",
+      "source": "https://crates.io/api/v1/crates/serde_json/1.0.157"
     },
     {
       "name": "serde_repr",
@@ -2788,10 +2788,10 @@
     },
     {
       "name": "url",
-      "version": "2.5.8",
-      "checksum": "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed",
-      "publishedAt": "2026-01-05T22:14:31.414927Z",
-      "source": "https://crates.io/api/v1/crates/url/2.5.8"
+      "version": "2.5.9",
+      "checksum": "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a",
+      "publishedAt": "2026-11-20T23:03:07.148548Z",
+      "source": "https://crates.io/api/v1/crates/url/2.5.9"
     },
     {
       "name": "urlpattern",
@@ -3317,19 +3317,19 @@
     }
   },
   "python": {
-    "version": "3.15.2",
-    "publishedAt": "2026-10-25T04:15:38Z",
-    "source": "https://www.python.org/api/v2/downloads/release/?name=Python%203.15.2",
+    "version": "3.15.3",
+    "publishedAt": "2026-12-08T15:34:24Z",
+    "source": "https://www.python.org/api/v2/downloads/release/?name=Python%203.15.3",
     "windows": {
-      "url": "https://www.python.org/ftp/python/3.15.2/python-3.15.2-embed-amd64.zip",
-      "sha256": "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
+      "url": "https://www.python.org/ftp/python/3.15.3/python-3.15.3-embed-amd64.zip",
+      "sha256": "7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50"
     },
     "linuxX64": {
-      "tag": "3.15.2-40340363276",
-      "publishedAt": "2026-10-26T14:51:09Z",
-      "source": "https://api.github.com/repos/actions/python-versions/releases/tags/3.15.2-40340363276",
-      "url": "https://github.com/actions/python-versions/releases/download/3.15.2-40340363276/python-3.15.2-linux-24.04-x64.tar.gz",
-      "sha256": "a945ca657bf4efeac7483c0c82381448d3b651a8d0e49be421c71fd53085cd01"
+      "tag": "3.15.3-48195386273",
+      "publishedAt": "2026-12-09T00:44:26Z",
+      "source": "https://api.github.com/repos/actions/python-versions/releases/tags/3.15.3-48195386273",
+      "url": "https://github.com/actions/python-versions/releases/download/3.15.3-48195386273/python-3.15.3-linux-24.04-x64.tar.gz",
+      "sha256": "8a3c072dac09429d2fb119d6444cb1bc337c8eb616ddac9777cb668af09464db"
     }
   },
   "rust": {
@@ -3626,11 +3626,11 @@
       "source": "https://github.com/microsoft/TypeScript/releases/tag/v6.0.3"
     },
     "minimatch": {
-      "version": "11.0.1",
+      "version": "11.0.18",
       "manager": "npm",
       "package": "minimatch",
-      "source": "https://registry.npmjs.org/minimatch/11.0.1",
-      "publishedAt": "2026-10-27T22:26:03.755Z"
+      "source": "https://registry.npmjs.org/minimatch/11.0.18",
+      "publishedAt": "2026-12-18T04:59:38.088Z"
     },
     "jsonata": {
       "version": "2.2.2",
@@ -3640,11 +3640,11 @@
       "publishedAt": "2026-07-16T12:13:32.256Z"
     },
     "@isaacs/nonrecursive-glob-match": {
-      "version": "1.0.1",
+      "version": "1.1.8",
       "manager": "npm",
       "package": "@isaacs/nonrecursive-glob-match",
-      "source": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/1.0.1",
-      "publishedAt": "2026-10-27T04:24:52.559Z"
+      "source": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/1.1.8",
+      "publishedAt": "2026-12-18T00:17:01.053Z"
     },
     "@types/estree": {
       "version": "1.0.9",
@@ -3910,9 +3910,9 @@
     {
       "ecosystem": "npm",
       "name": "@isaacs/nonrecursive-glob-match",
-      "version": "1.0.1",
-      "source": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/1.0.1",
-      "publishedAt": "2026-10-27T04:24:52.559Z"
+      "version": "1.1.8",
+      "source": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/1.1.8",
+      "publishedAt": "2026-12-18T00:17:01.053Z"
     },
     {
       "ecosystem": "npm",
@@ -3931,114 +3931,114 @@
     {
       "ecosystem": "npm",
       "name": "@oxc-project/types",
-      "version": "0.155.0",
+      "version": "0.156.0",
       "source": "https://registry.npmjs.org/@oxc-project/types",
-      "publishedAt": "2026-10-19T14:27:36.193Z"
+      "publishedAt": "2026-10-27T03:22:38.894Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-android-arm-eabi",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-android-arm-eabi",
-      "publishedAt": "2026-10-21T13:00:19.768Z"
+      "publishedAt": "2026-11-09T10:00:14.619Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-android-arm64",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-android-arm64",
-      "publishedAt": "2026-10-21T13:06:13.914Z"
+      "publishedAt": "2026-11-09T10:02:34.697Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-darwin-arm64",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-darwin-arm64",
-      "publishedAt": "2026-10-21T12:59:22.386Z"
+      "publishedAt": "2026-11-09T10:00:26.383Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-darwin-x64",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-darwin-x64",
-      "publishedAt": "2026-10-21T13:01:06.575Z"
+      "publishedAt": "2026-11-09T10:01:35.590Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-freebsd-x64",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-freebsd-x64",
-      "publishedAt": "2026-10-21T13:01:42.301Z"
+      "publishedAt": "2026-11-09T10:02:49.528Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-arm-gnueabihf",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf",
-      "publishedAt": "2026-10-21T13:00:09.322Z"
+      "publishedAt": "2026-11-09T10:00:38.705Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-arm64-gnu",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu",
-      "publishedAt": "2026-10-21T12:59:38.024Z"
+      "publishedAt": "2026-11-09T10:01:16.022Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-arm64-musl",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl",
-      "publishedAt": "2026-10-21T12:59:52.371Z"
+      "publishedAt": "2026-11-09T10:00:51.523Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-ppc64-gnu",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu",
-      "publishedAt": "2026-10-21T13:01:04.242Z"
+      "publishedAt": "2026-11-09T10:00:46.664Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-s390x-gnu",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu",
-      "publishedAt": "2026-10-21T13:05:45.436Z"
+      "publishedAt": "2026-11-09T10:04:24.989Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-x64-gnu",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu",
-      "publishedAt": "2026-10-21T13:02:05.003Z"
+      "publishedAt": "2026-11-09T10:01:53.076Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-x64-musl",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl",
-      "publishedAt": "2026-10-21T13:06:47.340Z"
+      "publishedAt": "2026-11-09T10:02:02.519Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-openharmony-arm64",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-openharmony-arm64",
-      "publishedAt": "2026-10-21T13:00:55.814Z"
+      "publishedAt": "2026-11-09T10:00:27.008Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-win32-arm64-msvc",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc",
-      "publishedAt": "2026-10-21T13:01:15.215Z"
+      "publishedAt": "2026-11-09T10:00:38.396Z"
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-win32-x64-msvc",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc",
-      "publishedAt": "2026-10-21T13:01:16.798Z"
+      "publishedAt": "2026-11-09T10:01:42.318Z"
     },
     {
       "ecosystem": "npm",
@@ -4218,9 +4218,9 @@
     {
       "ecosystem": "npm",
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "source": "https://registry.npmjs.org/cross-spawn",
-      "publishedAt": "2024-11-18T13:59:52.129Z"
+      "publishedAt": "2026-11-29T03:57:00.653Z"
     },
     {
       "ecosystem": "npm",
@@ -4610,9 +4610,9 @@
     {
       "ecosystem": "npm",
       "name": "minimatch",
-      "version": "11.0.1",
-      "source": "https://registry.npmjs.org/minimatch/11.0.1",
-      "publishedAt": "2026-10-27T22:26:03.755Z"
+      "version": "11.0.18",
+      "source": "https://registry.npmjs.org/minimatch/11.0.18",
+      "publishedAt": "2026-12-18T04:59:38.088Z"
     },
     {
       "ecosystem": "npm",
@@ -4750,9 +4750,9 @@
     {
       "ecosystem": "npm",
       "name": "rolldown",
-      "version": "1.2.15",
+      "version": "1.2.18",
       "source": "https://registry.npmjs.org/rolldown",
-      "publishedAt": "2026-10-21T13:10:11.254Z"
+      "publishedAt": "2026-11-09T10:07:34.296Z"
     },
     {
       "ecosystem": "npm",
@@ -4771,9 +4771,9 @@
     {
       "ecosystem": "npm",
       "name": "semver",
-      "version": "7.8.5",
+      "version": "7.8.6",
       "source": "https://registry.npmjs.org/semver",
-      "publishedAt": "2026-06-19T18:32:48.972Z"
+      "publishedAt": "2026-11-02T17:05:43.359Z"
     },
     {
       "ecosystem": "npm",
@@ -4848,9 +4848,9 @@
     {
       "ecosystem": "npm",
       "name": "vite",
-      "version": "8.3.5",
+      "version": "8.3.8",
       "source": "https://registry.npmjs.org/vite",
-      "publishedAt": "2026-10-21T06:38:54.907Z"
+      "publishedAt": "2026-11-11T02:49:46.387Z"
     },
     {
       "ecosystem": "npm",

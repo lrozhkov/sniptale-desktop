@@ -32,6 +32,13 @@ pub(super) enum ScreenshotTransferState {
     Rejected,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ScreenshotReview {
+    Awaiting,
+    SaveLocal,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ScreenshotTransferRecord {
@@ -58,6 +65,8 @@ pub(super) struct ScreenshotTransferRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) media_protection: Option<ProtectedMediaKey>,
     pub(super) open_editor: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) review: Option<ScreenshotReview>,
     pub(super) retain_rejected_until_ms: Option<u64>,
 }
 
@@ -231,12 +240,22 @@ impl ScreenshotTransferRecord {
                 Some(1),
                 Some(OperationAuthority::ExtensionManaged { .. }),
                 Some(DeliveryRoute::ExtensionTransfer),
-            ) => Ok(()),
+            ) if self.review.is_none() => Ok(()),
             (Some(1), Some(OperationAuthority::Manual { .. }), Some(route))
-                if route.valid_local_route() =>
+                if self.review.is_none() && route.valid_local_route() =>
             {
                 Ok(())
             }
+            (
+                Some(2),
+                Some(OperationAuthority::Manual { .. }),
+                Some(
+                    route @ DeliveryRoute::DesktopDelivery {
+                        ask_after_capture: true,
+                        ..
+                    },
+                ),
+            ) if self.review.is_some() && route.valid_local_route() => Ok(()),
             _ => Err(ScreenshotTransferRecordError::InvalidState),
         }
     }

@@ -212,12 +212,14 @@ pub(crate) struct WindowsAgentPipeServer {
     auth: PipeServerAuth,
     configs: AgentPipeSessionConfigGenerator<WindowsAgentPipeEntropy, SystemAgentPipeClock>,
     consent: ResidentConnectionConsent,
+    render_recording: super::tray::TrayRecordingState,
     active_settings: crate::settings::ActiveSettings,
 }
 
 impl WindowsAgentPipeServer {
     pub(crate) fn new(
         active_settings: crate::settings::ActiveSettings,
+        render_recording: super::tray::TrayRecordingState,
     ) -> Result<Self, WindowsAgentPipeServerError> {
         let identity = crate::install::expected_install_identity();
         let secret = crate::install::load_current_user_pipe_secret(identity.install_id)
@@ -246,6 +248,7 @@ impl WindowsAgentPipeServer {
                 PIPE_CHALLENGE_TTL_MS,
             ),
             consent: ResidentConnectionConsent::default(),
+            render_recording,
             active_settings,
         })
     }
@@ -271,6 +274,12 @@ impl WindowsAgentPipeServer {
                 log,
                 consent: Some(&self.consent),
                 active_settings: Some(self.active_settings.clone()),
+                recording_busy: Some({
+                    let state = self.render_recording.clone();
+                    std::sync::Arc::new(move || {
+                        state.status() != crate::tray::TrayRecordingStatus::Idle
+                    })
+                }),
             },
             control,
         )

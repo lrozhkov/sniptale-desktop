@@ -112,9 +112,11 @@ pub(crate) fn connect_pipe_with_typed_agent_startup<T, E>(
                     started_agent,
                 });
             }
-            Err(error) if !started_agent && should_start_resident(&error) => {
-                start_agent_once().map_err(|()| BridgeStartupError::PipeUnavailable)?;
-                started_agent = true;
+            Err(error) if should_start_resident(&error) => {
+                if !started_agent {
+                    start_agent_once().map_err(|()| BridgeStartupError::PipeUnavailable)?;
+                    started_agent = true;
+                }
             }
             Err(_) => {
                 saw_non_startable_error = true;
@@ -145,6 +147,7 @@ pub(crate) enum InitialBrowserHandshakeError {
     Protocol(crate::protocol::ParseErrorKind),
     NotHello,
     Origin,
+    Incompatible(crate::protocol::OperationalErrorKind),
 }
 
 #[cfg(any(windows, test))]
@@ -154,6 +157,7 @@ impl InitialBrowserHandshakeError {
             Self::Frame => "hello-read-rejected",
             Self::Protocol(_) | Self::NotHello => "hello-contract-rejected",
             Self::Origin => "hello-origin-rejected",
+            Self::Incompatible(_) => "hello-incompatible",
         }
     }
 }
@@ -169,7 +173,7 @@ pub(crate) fn read_initial_browser_handshake(
             .map_err(|_| InitialBrowserHandshakeError::Frame)?
             .ok_or(InitialBrowserHandshakeError::Frame)?;
     let crate::protocol::WireMessage::ExtensionHello(hello) =
-        crate::protocol::parse_wire_message(&payload)
+        crate::protocol::parse_browser_message(&payload)
             .map_err(|error| InitialBrowserHandshakeError::Protocol(error.kind().clone()))?
     else {
         return Err(InitialBrowserHandshakeError::NotHello);
@@ -177,6 +181,9 @@ pub(crate) fn read_initial_browser_handshake(
     if format!("chrome-extension://{}/", hello.extension_id) != origin {
         return Err(InitialBrowserHandshakeError::Origin);
     }
+    hello
+        .check_compatibility()
+        .map_err(InitialBrowserHandshakeError::Incompatible)?;
     Ok(InitialBrowserHandshake {
         payload,
         intent: hello.connection_intent,

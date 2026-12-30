@@ -82,7 +82,7 @@ pub(crate) struct EncoderPlan {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Mp4SinkWriterPlan {
     pub(crate) video: H264SinkWriterStreamPlan,
-    pub(crate) audio: AacSinkWriterStreamPlan,
+    pub(crate) audio: Option<AacSinkWriterStreamPlan>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -140,11 +140,11 @@ pub(crate) fn plan_encoder(
 
 pub(crate) fn build_mp4_sink_writer_plan(
     encoder: EncoderPlan,
-    mix: &MixPlan,
+    mix: Option<&MixPlan>,
 ) -> Result<Mp4SinkWriterPlan, SinkWriterPlanError> {
     Ok(Mp4SinkWriterPlan {
         video: h264_stream_plan(encoder)?,
-        audio: aac_stream_plan(encoder, mix)?,
+        audio: mix.map(|mix| aac_stream_plan(encoder, mix)).transpose()?,
     })
 }
 

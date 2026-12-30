@@ -38,6 +38,37 @@ pub(crate) enum AssetJobError {
 }
 
 impl AssetJob {
+    #[cfg(any(windows, test))]
+    pub(crate) fn for_recording_member(
+        &self,
+        id: AssetJobId,
+        leaf: String,
+    ) -> Result<Self, AssetJobError> {
+        if self.state != AssetJobState::Prepared || self.format != AssetFormat::Mp4 {
+            return Err(AssetJobError::InvalidState);
+        }
+        let job = Self {
+            job_id: id,
+            destination_leaf: leaf,
+            ..self.clone()
+        };
+        job.validate()?;
+        Ok(job)
+    }
+
+    /// The group must keep the original Manual destination through retries.
+    #[cfg(any(windows, test))]
+    pub(crate) fn destination_stamp(&self) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        let mut digest = Sha256::new();
+        digest.update(b"Sniptale.Manual.Recordings.v1");
+        for value in [&self.destination_id, &self.destination_root] {
+            digest.update((value.len() as u64).to_le_bytes());
+            digest.update(value.as_bytes());
+        }
+        digest.finalize().into()
+    }
+
     pub(super) fn prepare_recovery(
         &mut self,
         bytes: u64,
@@ -175,7 +206,7 @@ impl AssetJob {
     }
 
     #[must_use]
-    #[cfg(test)]
+    #[cfg(any(windows, test))]
     pub(crate) const fn state(&self) -> AssetJobState {
         self.state
     }

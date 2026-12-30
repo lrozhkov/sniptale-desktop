@@ -25,7 +25,8 @@ fn screenshot_waits_for_durable_manual_asset_bind_before_capture_enqueue()
             crate::protocol::ScreenshotMode::ActiveWindow,
         ),
     ] {
-        check_screenshot_dispatch(target, &mode)?;
+        check_screenshot_dispatch(target, &mode, false)?;
+        check_screenshot_dispatch(target, &mode, true)?;
     }
     Ok(())
 }
@@ -33,8 +34,15 @@ fn screenshot_waits_for_durable_manual_asset_bind_before_capture_enqueue()
 fn check_screenshot_dispatch(
     target: crate::tray::desktop::model::CaptureTarget,
     mode: &crate::protocol::ScreenshotMode,
+    changed: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    use crate::tray::desktop::model::{CaptureOptions, ScreenshotSession, SessionDelivery};
     let (_directory, settings) = prepared_manual_settings()?;
+    let default_cursor = settings
+        .profile_snapshot()
+        .map_err(|_| std::io::Error::other("snapshot"))?
+        .manual_screenshot_include_cursor()
+        .ok_or_else(|| std::io::Error::other("screenshot settings"))?;
     let (capture_sender, capture_receiver) = mpsc::sync_channel(1);
     let (asset_sender, asset_receiver) = mpsc::sync_channel(1);
     let mut dispatcher =
@@ -45,7 +53,14 @@ fn check_screenshot_dispatch(
     let dispatch = thread::spawn(move || {
         crate::app::resident::desktop::dispatch::dispatch_capture_request(
             crate::tray::desktop::model::CaptureRequest::Start {
-                options: crate::tray::desktop::model::CaptureOptions::Screenshot { target },
+                expected_session: 0,
+                options: CaptureOptions::Screenshot {
+                    target,
+                    session: changed.then_some(ScreenshotSession {
+                        cursor: Some(!default_cursor),
+                        delivery: Some(SessionDelivery::Ask),
+                    }),
+                },
                 expected_epoch: 0,
             },
             Some(&mut dispatcher),
@@ -88,13 +103,14 @@ fn check_screenshot_dispatch(
     };
     assert_eq!(extension_controller_lease_id, None);
     assert_eq!(&request.mode, mode);
+    assert_eq!(request.include_cursor, default_cursor != changed);
     assert!(matches!(
         request.delivery_route,
         DeliveryRoute::DesktopDelivery {
             target_id: None,
-            ask_after_capture: false,
+            ask_after_capture,
             ..
-        }
+        } if ask_after_capture == changed
     ));
     Ok(())
 }
@@ -190,18 +206,20 @@ fn ui_controls_reject_stale_operation_epochs_without_retargeting_the_worker()
 }
 
 #[test]
-fn ui_recording_quality_is_frozen_without_mutating_the_profile()
+fn ui_recording_session_is_frozen_without_mutating_the_profile()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::tray::desktop::model::{
-        CaptureOptions, CaptureQuality, CaptureRequest, CaptureTarget,
+        CaptureOptions, CaptureQuality, CaptureRequest, CaptureTarget, SessionDelivery, SessionFps,
+        VideoSession,
     };
     let (_directory, settings) = prepared_manual_settings()?;
     let before = settings
         .profile_snapshot()
         .map_err(|_| std::io::Error::other("snapshot"))?
         .manual_recording_settings()
-        .ok_or_else(|| std::io::Error::other("recording settings"))?
-        .requested_quality;
+        .ok_or_else(|| std::io::Error::other("recording settings"))?;
+    let cursor = !before.include_cursor;
+    let collect = !before.collect_pointer_events;
     let (sender, receiver) = mpsc::sync_channel(1);
     let (assets, prepare) = mpsc::sync_channel(1);
     let mut dispatcher =
@@ -209,9 +227,23 @@ fn ui_recording_quality_is_frozen_without_mutating_the_profile()
     let task = thread::spawn(move || {
         crate::app::resident::desktop::dispatch::dispatch_capture_request(
             CaptureRequest::Start {
+                expected_session: 0,
                 options: CaptureOptions::Video {
                     target: CaptureTarget::Window,
                     quality: CaptureQuality::High,
+                    session: Some(VideoSession {
+                        additional: None,
+                        window: None,
+                        fps: Some(SessionFps::Fps24),
+                        cursor: Some(cursor),
+                        collect_pointer_events: Some(collect),
+                        max_duration_seconds: Some(16),
+                        audio: Some(crate::tray::desktop::model::SessionAudio::System),
+                        microphone: None,
+                        microphone_level: None,
+                        system_level: None,
+                        delivery: Some(SessionDelivery::Ask),
+                    }),
                 },
                 expected_epoch: 0,
             },
@@ -228,10 +260,31 @@ fn ui_recording_quality_is_frozen_without_mutating_the_profile()
     task.join()
         .map_err(|_| std::io::Error::other("thread"))?
         .map_err(|_| std::io::Error::other("dispatch"))?;
-    let WorkerCommand::StartRecording { request, .. } = receiver.recv()? else {
+    let WorkerCommand::StartRecording { request, policy } = receiver.recv()? else {
         return Err(std::io::Error::other("recording").into());
     };
     assert_eq!(request.source.mode, VideoMode::ActiveWindow);
+    assert_eq!(request.include_cursor, cursor);
+    assert_eq!(policy.telemetry.collect_cursor, collect);
+    assert_eq!(policy.telemetry.collect_clicks, collect);
+    assert_eq!(policy.max_duration_ms, 16_000);
+    assert_eq!(request.source.microphone_device_id, None);
+    assert_eq!(
+        request.requested_quality.audio_source_mode,
+        crate::protocol::recording::NativeAudioSourceMode::System
+    );
+    assert_eq!(
+        request.requested_quality.frame_rate,
+        crate::protocol::recording::NativeVideoFrameRate::Fps24
+    );
+    assert!(matches!(
+        request.delivery_route,
+        DeliveryRoute::DesktopDelivery {
+            target_id: None,
+            ask_after_capture: true,
+            ..
+        }
+    ));
     assert_eq!(
         request.requested_quality.quality,
         crate::protocol::NativeVideoQuality::High
@@ -240,9 +293,158 @@ fn ui_recording_quality_is_frozen_without_mutating_the_profile()
         .profile_snapshot()
         .map_err(|_| std::io::Error::other("snapshot"))?
         .manual_recording_settings()
-        .ok_or_else(|| std::io::Error::other("recording settings"))?
-        .requested_quality;
+        .ok_or_else(|| std::io::Error::other("recording settings"))?;
     assert_eq!(after, before);
+    Ok(())
+}
+
+#[test]
+fn silent_panel_recording_keeps_the_destination_unless_the_user_changes_it()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::tray::desktop::model::{
+        SessionAudio, SessionDelivery, SessionMicrophone, VideoSession,
+    };
+    let (_directory, settings) = prepared_manual_settings()?;
+    let (_, mut request, mut policy) = super::manual_binding::bind_manual_recording(
+        &settings,
+        "test",
+        crate::protocol::VideoMode::Screen,
+        1,
+    )
+    .map_err(|_| "binding")?;
+    let saved = request.requested_quality.clone();
+    let route = DeliveryRoute::DesktopDelivery {
+        asset_job_id: "job".into(),
+        target_id: Some("a".repeat(64)),
+        ask_after_capture: false,
+    };
+    request.delivery_route = route.clone();
+    request.source.microphone_device_id = Some("old".into());
+    super::apply_video_session(
+        &mut request,
+        &mut policy,
+        &VideoSession {
+            microphone: Some(SessionMicrophone::Device([7; 32])),
+            audio: Some(SessionAudio::Silent),
+            ..VideoSession::default()
+        },
+        no_microphones,
+    )
+    .map_err(|_| "silent")?;
+    assert_eq!(request.requested_quality, saved);
+    assert!(request.source.microphone_device_id.is_none());
+    assert!(request.audio_levels.is_none());
+    assert_eq!(request.delivery_route, route);
+    for delivery in [SessionDelivery::Ask, SessionDelivery::Local] {
+        request.delivery_route = route.clone();
+        super::apply_video_session(
+            &mut request,
+            &mut policy,
+            &VideoSession {
+                audio: Some(SessionAudio::Silent),
+                delivery: Some(delivery),
+                ..VideoSession::default()
+            },
+            no_microphones,
+        )
+        .map_err(|_| "delivery")?;
+        assert_eq!(
+            request.delivery_route,
+            DeliveryRoute::DesktopDelivery {
+                asset_job_id: "job".into(),
+                target_id: None,
+                ask_after_capture: delivery == SessionDelivery::Ask,
+            }
+        );
+    }
+    Ok(())
+}
+
+fn no_microphones() -> crate::audio::AudioCapabilitySummary {
+    crate::audio::AudioCapabilitySummary {
+        microphone_devices: vec![],
+        supports_microphone: false,
+        supports_system_audio: true,
+        supports_mixed_audio: false,
+        unavailable_reasons: vec![],
+    }
+}
+
+#[test]
+fn panel_binds_a_live_microphone_before_preparing_any_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::tray::desktop::model::{SessionAudio, SessionMicrophone, VideoSession};
+    let (_directory, settings) = prepared_manual_settings()?;
+    let (_, mut request, mut policy) = super::manual_binding::bind_manual_recording(
+        &settings,
+        "test",
+        crate::protocol::VideoMode::Screen,
+        1,
+    )
+    .map_err(|_| "binding")?;
+    let mut inputs = no_microphones();
+    inputs.supports_microphone = true;
+    inputs.supports_mixed_audio = true;
+    inputs
+        .microphone_devices
+        .push(crate::audio::MicrophoneDeviceDescriptor {
+            id: "active".into(),
+            label: "Microphone".into(),
+            is_default: true,
+            available: true,
+        });
+    for mode in [SessionAudio::Microphone, SessionAudio::Mixed] {
+        let session = VideoSession {
+            audio: Some(mode),
+            ..VideoSession::default()
+        };
+        request.source.microphone_device_id = None;
+        assert_eq!(
+            super::apply_video_session(&mut request, &mut policy, &session, no_microphones),
+            Err(super::ManualDispatchError::MicrophoneUnavailable)
+        );
+        request.source.microphone_device_id = Some("old".into());
+        assert_eq!(
+            super::apply_video_session(&mut request, &mut policy, &session, || inputs.clone()),
+            Err(super::ManualDispatchError::MicrophoneUnavailable)
+        );
+        let explicit = VideoSession {
+            microphone: Some(SessionMicrophone::Default),
+            ..session
+        };
+        super::apply_video_session(&mut request, &mut policy, &explicit, || inputs.clone())
+            .map_err(|_| "default")?;
+        assert_eq!(
+            request.source.microphone_device_id.as_deref(),
+            Some("active")
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn session_delivery_never_grants_a_browser() -> Result<(), super::ManualDispatchError> {
+    use crate::tray::desktop::model::SessionDelivery;
+    let configured = DeliveryRoute::DesktopDelivery {
+        asset_job_id: "job".into(),
+        target_id: Some("configured".into()),
+        ask_after_capture: false,
+    };
+    let mut same = configured.clone();
+    super::apply_delivery(&mut same, None)?;
+    assert_eq!(same, configured);
+    for choice in [SessionDelivery::Ask, SessionDelivery::Local] {
+        let mut route = configured.clone();
+        super::apply_delivery(&mut route, Some(choice))?;
+        assert_eq!(
+            route,
+            DeliveryRoute::DesktopDelivery {
+                asset_job_id: "job".into(),
+                target_id: None,
+                ask_after_capture: choice == SessionDelivery::Ask,
+            }
+        );
+    }
     Ok(())
 }
 
@@ -321,8 +523,10 @@ fn vanished_window_refuses_before_asset_or_capture_side_effects()
     assert_eq!(
         crate::app::resident::desktop::dispatch::dispatch_capture_request(
             CaptureRequest::Start {
+                expected_session: 0,
                 options: CaptureOptions::Screenshot {
-                    target: CaptureTarget::Window
+                    target: CaptureTarget::Window,
+                    session: None,
                 },
                 expected_epoch: 0
             },

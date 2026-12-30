@@ -32,6 +32,10 @@ pub(crate) struct TempMediaDiskStore {
 }
 
 impl TempMediaDiskStore {
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub(crate) fn cursor_trajectory_root(&self) -> PathBuf {
         self.root.join("cursor-trajectories")
     }

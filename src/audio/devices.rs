@@ -1,5 +1,23 @@
 //! Audio endpoint discovery and capability owner.
 #[cfg(any(windows, test))]
+pub(crate) fn microphone_key(id: &str) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(id.as_bytes()).into()
+}
+
+#[cfg(any(windows, test))]
+pub(crate) fn resolve_microphone(
+    key: Option<&[u8; 32]>,
+    summary: &AudioCapabilitySummary,
+) -> Option<String> {
+    let mut matching = summary.microphone_devices.iter().filter(|item| {
+        item.available && key.map_or(item.is_default, |key| microphone_key(&item.id) == *key)
+    });
+    let selected = matching.next()?;
+    matching.next().is_none().then(|| selected.id.clone())
+}
+
+#[cfg(any(windows, test))]
 use super::capabilities::{
     AudioCapabilitySummary, AudioUnavailableReason, MicrophoneDeviceDescriptor,
 };

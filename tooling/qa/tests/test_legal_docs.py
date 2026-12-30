@@ -254,6 +254,27 @@ qa_fail_if_any() { if [[ ${#QA_FAILED_STEPS[@]} -gt 0 ]]; then exit 1; fi; }
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(preserved.read_bytes(), b"exact upstream bytes\r\n")
 
+    def test_project_license_requires_exact_text_packages_and_exception(self) -> None:
+        spdx = "AGPL-3.0-or-later"
+        policy = {
+            "project": {"license": spdx},
+            "licenseSource": {"templateSha256": "pinned", "recordedEdits": []},
+            "trackedDigests": {"LICENSE": "pinned"},
+        }
+        cargo = {"name": "desktop", "version": "1.0.0"}
+        exception = {"name": "desktop", "version": "=1.0.0", "allow": [spdx]}
+        licenses = {"exceptions": [exception], "allow": ["MIT"]}
+        ui = {"license": spdx}
+        check = legal_verifier.project_license_errors
+        self.assertEqual(check(policy, cargo, licenses, ui, ui), [])
+        self.assertTrue(check(policy, cargo, licenses, ui, {"license": "MIT"}))
+        self.assertTrue(check(policy, cargo, licenses, {"license": "MIT"}, ui))
+        self.assertTrue(check(policy, cargo, {**licenses, "allow": [spdx]}, ui, ui))
+        for replacement in ({"version": "1.0.0"}, {"name": "other"}):
+            self.assertTrue(check(policy, cargo, {"exceptions": [{**exception, **replacement}]}, ui, ui))
+        policy["trackedDigests"]["LICENSE"] = "reflowed"
+        self.assertTrue(check(policy, cargo, licenses, ui, ui))
+
     def test_contribution_policy_requires_machine_false(self) -> None:
         errors = legal_verifier.contribution_policy_errors(
             {"project": {"contributionsAccepted": True}},
@@ -262,7 +283,13 @@ qa_fail_if_any() { if [[ ${#QA_FAILED_STEPS[@]} -gt 0 ]]; then exit 1; fi; }
         self.assertTrue(errors)
 
     def test_sbom_uses_exact_redistribution_closure(self) -> None:
-        root = {"id": "root", "name": "sniptale-native-agent", "version": "0.1.0", "source": None, "license": "MIT"}
+        root = {
+            "id": "root",
+            "name": "sniptale-native-agent",
+            "version": "0.1.0",
+            "source": None,
+            "license": "AGPL-3.0-or-later",
+        }
         direct = {"id": "direct", "name": "direct-dep", "version": "2.0.0", "source": "registry", "license": "MIT"}
         transitive = {
             "id": "transitive",
@@ -294,6 +321,8 @@ qa_fail_if_any() { if [[ ${#QA_FAILED_STEPS[@]} -gt 0 ]]; then exit 1; fi; }
         self.assertEqual(
             [package["name"] for package in sbom["packages"]], ["sniptale-native-agent", "direct-dep", "transitive-dep"]
         )
+        self.assertEqual(sbom["packages"][0]["licenseDeclared"], "AGPL-3.0-or-later")
+        self.assertEqual(sbom["packages"][1]["licenseDeclared"], "MIT")
         ids = {package["name"]: package["SPDXID"] for package in sbom["packages"]}
         edges = {
             (item["spdxElementId"], item["relatedSpdxElement"])
@@ -351,6 +380,27 @@ class WebLicenseTests(unittest.TestCase):
         filtered = subprocess.check_output(["git", "hash-object", "--path=" + path, path], cwd=ROOT)
         original = subprocess.check_output(["git", "hash-object", "--no-filters", path], cwd=ROOT)
         self.assertEqual(filtered, original, "Git text conversion would change the upstream font license")
+
+    def test_compositor_notices_keep_exact_license_text_and_reject_drift(self):
+        inputs = legal_generator.compositor_license_inputs()
+        manifest, files = legal_generator.build_outputs(inputs)
+        notices = legal_generator.render_notices(inputs)
+        self.assertEqual([p["name"] for p in manifest["packages"]], ["@noble/hashes", "mediabunny", "zod"])
+        with tempfile.TemporaryDirectory() as directory:
+            for relative in legal_generator.COMPOSITOR_PATHS.values():
+                source = (ROOT / relative).read_bytes()
+                self.assertIn(source, files.values())
+                self.assertIn(source, notices)
+                target = Path(directory) / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(source)
+            for name, relative in legal_generator.COMPOSITOR_PATHS.items():
+                target = Path(directory) / relative
+                content = target.read_bytes()
+                target.write_bytes(content + b"\n")
+                with self.subTest(package=name), self.assertRaisesRegex(ValueError, "compositor license differs"):
+                    legal_generator.compositor_license_inputs(Path(directory))
+                target.write_bytes(content)
 
     def test_production_notices_preserve_exact_bytes_and_exclude_dev_packages(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -178,7 +178,7 @@ fn screenshot_transfer_store_rejects_plaintext_media_without_protection_metadata
 }
 
 #[test]
-fn screenshot_capture_service_passes_selected_region_to_frame_provider() -> Result<(), String> {
+fn screenshot_capture_service_crops_frozen_region_without_a_second_read() -> Result<(), String> {
     let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
     let store = ScreenshotTransferStore::open_with_default_config(temp.path())
         .map_err(|error| format!("{error:?}"))?;
@@ -190,7 +190,7 @@ fn screenshot_capture_service_passes_selected_region_to_frame_provider() -> Resu
     };
     let mut service = ScreenshotCaptureService::new_with_region_selector(
         store,
-        RegionAwareFrameProvider,
+        NoRecapture,
         FakePngWriter {
             bytes: b"hello world".to_vec(),
         },
@@ -207,6 +207,48 @@ fn screenshot_capture_service_passes_selected_region_to_frame_provider() -> Resu
     assert_eq!(start.mode, ScreenshotMode::Region);
     assert_eq!(start.width, 30);
     assert_eq!(start.height, 40);
+    Ok(())
+}
+
+#[test]
+fn mismatched_window_raster_never_enters_the_result_queue() -> Result<(), String> {
+    struct Resized;
+    impl ScreenshotFrameProvider for Resized {
+        fn capture_frame(
+            &mut self,
+            request: &ScreenshotCaptureRequest,
+        ) -> Result<CapturedScreenshotFrame, ScreenshotCaptureError> {
+            let mut frame = FakeFrameProvider.capture_frame(request)?;
+            frame.bounds.width += 1;
+            Ok(frame)
+        }
+    }
+
+    let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let store = ScreenshotTransferStore::open_with_default_config(temp.path())
+        .map_err(|error| format!("{error:?}"))?;
+    let mut service = ScreenshotCaptureService::new(
+        store,
+        Resized,
+        FakePngWriter {
+            bytes: b"png".to_vec(),
+        },
+    );
+    let mut command = screenshot_command("command-resized-window");
+    command.mode = ScreenshotMode::ActiveWindow;
+    assert_eq!(
+        service.capture_screenshot(&command),
+        Err(ScreenshotCaptureError::CaptureUnavailable)
+    );
+    drop(service);
+    let store = ScreenshotTransferStore::open_with_default_config(temp.path())
+        .map_err(|error| format!("{error:?}"))?;
+    assert_eq!(
+        store
+            .pending_screenshots_for_reconnect_at(4001)
+            .map_err(|error| format!("{error:?}"))?,
+        Vec::new()
+    );
     Ok(())
 }
 

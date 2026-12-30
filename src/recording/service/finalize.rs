@@ -30,6 +30,14 @@ where
                 status: RecordingProgressStatus::Finalizing,
             },
         );
+        if let Some(active) = self.active_set.take() {
+            let event = self.finish_set(active, recording_id, requested_at_epoch_ms, duration_ms);
+            self.reset();
+            return Ok(vec![
+                progress_message(recording_id, finalizing_progress),
+                event?,
+            ]);
+        }
         #[cfg(test)]
         let media_path = self.transfer_store.recording_media_path(recording_id)?;
         let artifact = match self.runtime.stop_recording(RecordingRuntimeStopRequest {
@@ -55,22 +63,7 @@ where
                 }
             };
         let route = self.delivery_route.clone();
-        let telemetry = if self.telemetry_enabled {
-            self.telemetry
-                .snapshot_for_recording(recording_id, metadata.duration_ms)
-                .and_then(|mut snapshot| {
-                    metadata.cursor_trajectory = snapshot.take_cursor_trajectory();
-                    metadata.recording_events = snapshot.take_recording_events();
-                    snapshot.for_finalized_media(
-                        self.frame_geometry,
-                        metadata.width,
-                        metadata.height,
-                        metadata.duration_ms,
-                    )
-                })
-        } else {
-            None
-        };
+        let telemetry = self.take_metadata_snapshot(recording_id, &mut metadata);
         let terminal = match route.clone() {
             Some(DeliveryRoute::ExtensionTransfer) => self
                 .transfer_store
@@ -94,6 +87,7 @@ where
                 )
                 .map(|()| {
                     RecordingCommandEvent::ManualFinalized(ManualRecordingFinalizedEvent {
+                        set: None,
                         delivery_route: self.delivery_route.clone().unwrap_or(
                             DeliveryRoute::LocalAsset {
                                 asset_job_id: asset_job_id.clone(),
@@ -120,5 +114,28 @@ where
         let mut messages = vec![progress_message(recording_id, finalizing_progress)];
         messages.push(terminal);
         Ok(messages)
+    }
+
+    pub(super) fn take_metadata_snapshot(
+        &mut self,
+        recording_id: &str,
+        metadata: &mut crate::recording::temp_media::RecordingMediaMetadata,
+    ) -> Option<crate::protocol::NativeRecordingTelemetrySnapshot> {
+        if self.telemetry_enabled {
+            self.telemetry
+                .snapshot_for_recording(recording_id, metadata.duration_ms)
+                .and_then(|mut snapshot| {
+                    metadata.cursor_trajectory = snapshot.take_cursor_trajectory();
+                    metadata.recording_events = snapshot.take_recording_events();
+                    snapshot.for_finalized_media(
+                        self.frame_geometry,
+                        metadata.width,
+                        metadata.height,
+                        metadata.duration_ms,
+                    )
+                })
+        } else {
+            None
+        }
     }
 }

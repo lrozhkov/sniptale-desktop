@@ -2,6 +2,41 @@ use super::*;
 use windows::Win32::Foundation::GetHandleInformation;
 
 #[test]
+fn absent_resident_endpoint_permits_startup_on_windows() {
+    use super::super::client::{ResidentPipeConnectError, connect_resident_pipe};
+
+    let name = format!("absent-test-{}", std::process::id());
+    let result = connect_resident_pipe(&name);
+    assert!(
+        matches!(&result, Err(error) if error.should_start_resident()),
+        "{result:?}"
+    );
+    assert!(matches!(result, Err(ResidentPipeConnectError::NotFound)));
+}
+
+#[test]
+fn pipe_errors_preserve_win32_codes_without_aliasing_other_facilities() {
+    use super::super::client::classify_connect_error;
+    use windows::core::{Error, HRESULT};
+
+    for code in [2_u16, 3, 5, 231, 53] {
+        let error = Error::from_hresult(HRESULT::from_win32(u32::from(code)));
+        let opened = client_open_error(&error);
+        assert_eq!(opened.raw_os_error(), Some(i32::from(code)));
+        assert_eq!(
+            classify_connect_error(opened).should_start_resident(),
+            matches!(code, 2 | 3)
+        );
+    }
+    for bytes in [[0x80, 0x01, 0, 2], [0xa0, 0x07, 0, 2]] {
+        let foreign = HRESULT(i32::from_be_bytes(bytes));
+        let opened = client_open_error(&Error::from_hresult(foreign));
+        assert_eq!(opened.raw_os_error(), Some(foreign.0));
+        assert!(!classify_connect_error(opened).should_start_resident());
+    }
+}
+
+#[test]
 fn initial_frame_deadline_cancels_silent_partial_header_and_partial_body()
 -> Result<(), Box<dyn std::error::Error>> {
     use std::io::Write;

@@ -927,7 +927,35 @@ public static class SniptaleDrag {
   $regionImage = [Drawing.Image]::FromFile($after[-1].FullName)
   try { if ($regionImage.Width -lt 100 -or $regionImage.Height -lt 100) { throw "Sniptale region PNG dimensions are invalid" } } finally { $regionImage.Dispose() }
   Copy-Item -LiteralPath $after[-1].FullName -Destination (Join-Path $outputPath "screenshots\sniptale-region.png")
-  "Sniptale screen and region PNGs produced"
+  [void](Show-ProductCapturePanel)
+  $enabled = Invoke-LabBrowserRequest -Port 9225 -Payload @{scenario="desktop-capture"; action="result-enable"}
+  if (-not $enabled.passed -or -not $enabled.current) { throw "result preference did not apply" }
+  Close-DesktopSettingsFrame
+  Set-Clipboard -Value "Sniptale synthetic fixture"
+  try {
+    $copied = Invoke-LabBrowserRequest -Port 9225 -Payload @{scenario="desktop-capture"; action="result-copy"}
+    if (-not $copied.passed -or -not $copied.copied -or -not $copied.closed) { throw "result copy or later action failed" }
+    if (@(Get-ChildItem -LiteralPath $media -Filter *.png).Count -ne $after.Count) { throw "screenshot was published without a Save action" }
+    $image = Get-Clipboard -Format Image
+    if (-not $image) { throw "result copy produced no Windows clipboard image" }
+    try {
+      $saved = Invoke-LabBrowserRequest -Port 9225 -Payload @{scenario="desktop-capture"; action="result-save"}
+      $files = @(Get-ChildItem -LiteralPath $media -Filter *.png | Sort-Object LastWriteTime)
+      if (-not $saved.passed -or -not $saved.saved -or $files.Count -ne $after.Count + 1) { throw "reopening the review did not publish exactly one PNG" }
+      $png = [Drawing.Bitmap]::new($files[-1].FullName)
+      try {
+        if ($png.Width -ne $image.Width -or $png.Height -ne $image.Height) { throw "clipboard image and reviewed PNG dimensions differ" }
+        if ($png.GetPixel(0, 0).ToArgb() -ne ([Drawing.Bitmap]$image).GetPixel(0, 0).ToArgb()) { throw "clipboard image and reviewed PNG pixels differ" }
+      } finally { $png.Dispose() }
+    } finally { $image.Dispose() }
+  } finally {
+    Set-Clipboard -Value "Sniptale synthetic fixture"
+    $resetAction = if ($enabled.previous) { "result-enable" } else { "result-disable" }
+    $reset = Invoke-LabBrowserRequest -Port 9225 -Payload @{scenario="desktop-capture"; action=$resetAction}
+    if (-not $reset.passed -or $reset.current -ne $enabled.previous) { throw "result preference did not restore" }
+    Close-DesktopSettingsFrame
+  }
+  "Sniptale screen and region PNGs produced. Result copy and deferred publication verified."
 }
 function Set-RecordingAudioMode([ValidateSet("system", "microphone")][string] $SourceMode) {
   $profilePath = Join-Path $env:LOCALAPPDATA "Sniptale\NativeAgent\local-profile.json"

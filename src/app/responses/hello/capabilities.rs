@@ -38,6 +38,9 @@ pub(super) fn handshake_capability_snapshot() -> NativeAppCapabilities {
 pub(in crate::app) fn capabilities_from_facts(facts: CapabilityFacts) -> NativeAppCapabilities {
     let audio_unavailable_reasons = audio_unavailable_reasons(&facts.audio);
     NativeAppCapabilities {
+        // Recording codec availability cannot establish a working offline export profile.
+        render_jobs: None,
+        recording_sets: None,
         event_attachments: None,
         attachments: None,
         capture: NativeCaptureCapabilities {

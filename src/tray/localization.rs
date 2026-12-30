@@ -46,6 +46,73 @@ pub(crate) enum LocalizationError {
     InvalidCatalog,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum TrayText {
+    OpenPanel,
+    Results,
+    RetryPending,
+    OpenFolder,
+    Settings,
+    Quit,
+    Screenshot,
+    Video,
+    Screen,
+    ActiveWindow,
+    AllScreens,
+    Region,
+    RecordScreen,
+    RecordWindow,
+    RecordRegion,
+    Pause,
+    Resume,
+    Stop,
+    Discard,
+    Status(super::TrayRecordingStatus),
+    Notice(super::TrayNoticeKind),
+}
+
+impl TrayText {
+    const fn id(self) -> &'static str {
+        use super::{TrayNoticeKind, TrayRecordingStatus};
+        match self {
+            Self::OpenPanel => "tray-open-panel",
+            Self::Results => "web-result-title",
+            Self::RetryPending => "tray-retry-pending",
+            Self::OpenFolder => "tray-open-folder",
+            Self::Settings => "panel-settings",
+            Self::Quit => "tray-quit",
+            Self::Screenshot => "panel-screenshot",
+            Self::Video => "panel-video",
+            Self::Screen => "panel-screen",
+            Self::ActiveWindow => "panel-window",
+            Self::AllScreens => "panel-all-screens",
+            Self::Region => "panel-region",
+            Self::RecordScreen => "tray-current-video",
+            Self::RecordWindow => "tray-window-video",
+            Self::RecordRegion => "tray-region-video",
+            Self::Pause => "panel-pause",
+            Self::Resume => "panel-resume",
+            Self::Stop => "panel-stop",
+            Self::Discard => "panel-discard",
+            Self::Status(status) => match status {
+                TrayRecordingStatus::Idle => "tray-idle",
+                TrayRecordingStatus::Preparing => "tray-preparing",
+                TrayRecordingStatus::Recording => "tray-recording",
+                TrayRecordingStatus::Paused => "tray-paused",
+                TrayRecordingStatus::Finalizing => "tray-saving",
+            },
+            Self::Notice(kind) => match kind {
+                TrayNoticeKind::DestinationRequired => "tray-need-folder",
+                TrayNoticeKind::SavedLocally => "tray-saved",
+                TrayNoticeKind::WaitingForBrowser => "tray-waiting",
+                TrayNoticeKind::LocalSaveFailed => "tray-save-failed",
+                TrayNoticeKind::ActionRejected => "tray-action-failed",
+                TrayNoticeKind::ExtensionDisconnected => "tray-connect",
+            },
+        }
+    }
+}
+
 pub(crate) struct Localizer {
     locale: &'static str,
     #[cfg(test)]
@@ -63,6 +130,23 @@ impl fmt::Debug for Localizer {
 }
 
 impl Localizer {
+    pub(crate) fn for_locale(locale: crate::settings::UiLocale) -> Result<Self, LocalizationError> {
+        Self::new(&[match locale {
+            crate::settings::UiLocale::English => "en-US",
+            crate::settings::UiLocale::Russian => "ru",
+        }])
+    }
+
+    pub(crate) fn tray(&self, text: TrayText) -> String {
+        self.lookup(text.id(), None)
+    }
+
+    pub(crate) fn tray_tooltip(&self, recording: super::TrayRecordingStatus) -> String {
+        let mut args = FluentArgs::new();
+        args.set("status", self.tray(TrayText::Status(recording)));
+        self.lookup("tray-tooltip", Some(&args))
+    }
+
     pub(crate) fn new(requested: &[&str]) -> Result<Self, LocalizationError> {
         Self::from_resources(requested, &LOCALES)
     }

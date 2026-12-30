@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path
 
 from alpha_artifacts import digest, verify_bundle, version_tag, write_json
+from product_version import check_advance
 
 REPO = "lrozhkov/sniptale-desktop"
 RELEASE_CASES = {"network-isolation", "clean-install", "first-run", "capture", "recording", "restart", "uninstall"}
@@ -70,6 +71,15 @@ def admit(run: dict, artifact: dict, receipt: dict, commit: str, tag: str) -> No
         raise ValueError("incomplete or malformed Windows acceptance")
 
 
+def source_notice(commit: str) -> str:
+    base = f"https://github.com/{REPO}"
+    return (
+        "Sniptale Desktop uses AGPL-3.0-or-later. "
+        f"[Download the corresponding source]({base}/archive/{commit}.zip) "
+        f"and read the [build instructions]({base}/blob/{commit}/README.md)."
+    )
+
+
 def main() -> None:
     if os.environ.get("GITHUB_REF") != "refs/heads/main":
         raise ValueError("publication controls must run from main")
@@ -122,6 +132,7 @@ def main() -> None:
     provenance = verify_bundle(bundle, commit, tag)
     if (
         provenance["runId"] != run_id
+        or provenance["runNumber"] != str(run["run_number"])
         or provenance["runAttempt"] != str(run["run_attempt"])
         or digest(bundle / "SHA256SUMS") != receipt["checksumsSha256"]
     ):
@@ -149,11 +160,15 @@ The application requires the shared Microsoft Edge WebView2 Runtime. This unsign
 
 Windows acceptance identifies the tested Windows 11 laboratory image. Windows 10 compatibility is not certified. Development, beta, and stable packages share the install location. Uninstall any existing Sniptale Desktop package before this alpha. Side-by-side installation is unsupported. Future releases must advance the numeric MSI version before distribution.
 
-The ZIP contains the exact EXE/MSI, manifest, licenses, SBOM, supply-chain reports, source/run provenance and SHA256SUMS. Verify SHA256SUMS after extracting it. Source: {commit}. Actions run: https://github.com/{REPO}/actions/runs/{run_id} (attempt {run["run_attempt"]}).
+{source_notice(commit)}
+
+The ZIP contains the exact EXE/MSI, manifest, licenses, SBOM, supply-chain reports, source/run provenance and SHA256SUMS. Verify SHA256SUMS after extracting it. The [build run](https://github.com/{REPO}/actions/runs/{run_id}) used commit `{commit}` (attempt {run["run_attempt"]}).
 """,
         encoding="utf-8",
     )
     # Existing tags/releases are never overwritten, even after a partially failed publication.
+    tags = gh("api", "--paginate", f"repos/{REPO}/tags?per_page=100", "--jq", ".[].name")
+    check_advance(version, tags.splitlines())
     if subprocess.run(["gh", "api", f"repos/{REPO}/git/ref/tags/{tag}"], capture_output=True).returncode == 0:
         raise ValueError("release tag already exists; inspect partial publication before retry")
     api("git/refs", {"ref": "refs/tags/" + tag, "sha": commit})

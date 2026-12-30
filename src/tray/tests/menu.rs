@@ -5,6 +5,11 @@ use crate::tray::{
 
 use super::{registry, registry_with_fallback_collision};
 
+fn manual_copy() -> Result<crate::tray::localization::Localizer, String> {
+    crate::tray::localization::Localizer::for_locale(crate::settings::UiLocale::English)
+        .map_err(|error| format!("{error:?}"))
+}
+
 #[test]
 fn disconnected_menu_keeps_only_fallback_and_offline_actions() -> Result<(), String> {
     let menu = build_menu(Some(&registry()), false, TrayRecordingStatus::Idle);
@@ -113,11 +118,19 @@ fn menu_render_plan_assigns_commands_only_to_enabled_actions() -> Result<(), Str
 
 #[test]
 fn manual_menu_enables_only_actions_allowed_by_recording_phase() -> Result<(), String> {
-    let idle = plan_menu_render(&build_manual_menu(TrayRecordingStatus::Idle))
-        .map_err(|error| error.to_string())?;
+    let copy = manual_copy()?;
+    let shortcuts = std::collections::BTreeMap::new();
+    let idle = plan_menu_render(&build_manual_menu(
+        TrayRecordingStatus::Idle,
+        &copy,
+        &shortcuts,
+    ))
+    .map_err(|error| error.to_string())?;
     let idle_ids = command_ids(&idle);
     assert!(idle_ids.contains(&"screenshot-screen"));
     assert!(idle_ids.contains(&"recording-start-screen"));
+    assert!(idle_ids.contains(&"open-results"));
+    assert!(idle_ids.contains(&"retry-pending-saves"));
     assert!(idle.commands.iter().any(|command| {
         command.action_id == "open-save-folder"
             && command.action_kind == TrayActionKind::OpenSaveFolder
@@ -125,8 +138,12 @@ fn manual_menu_enables_only_actions_allowed_by_recording_phase() -> Result<(), S
     assert!(!idle_ids.contains(&"recording-pause"));
     assert!(!idle_ids.contains(&"recording-stop"));
 
-    let recording = plan_menu_render(&build_manual_menu(TrayRecordingStatus::Recording))
-        .map_err(|error| error.to_string())?;
+    let recording = plan_menu_render(&build_manual_menu(
+        TrayRecordingStatus::Recording,
+        &copy,
+        &shortcuts,
+    ))
+    .map_err(|error| error.to_string())?;
     let recording_ids = command_ids(&recording);
     assert!(!recording_ids.contains(&"screenshot-screen"));
     assert!(!recording_ids.contains(&"recording-start-screen"));
@@ -139,7 +156,11 @@ fn manual_menu_enables_only_actions_allowed_by_recording_phase() -> Result<(), S
 fn mode_submenu_marks_the_active_authority_and_routes_only_the_other_choice() -> Result<(), String>
 {
     let extension = build_menu(Some(&registry()), true, TrayRecordingStatus::Idle);
-    let manual = build_manual_menu(TrayRecordingStatus::Idle);
+    let manual = build_manual_menu(
+        TrayRecordingStatus::Idle,
+        &manual_copy()?,
+        &std::collections::BTreeMap::new(),
+    );
 
     assert_mode_entries(
         extension.entries(),
@@ -159,7 +180,11 @@ fn mode_submenu_marks_the_active_authority_and_routes_only_the_other_choice() ->
 #[test]
 fn mode_picker_disables_transitions_while_media_is_active() -> Result<(), String> {
     let extension = build_menu(Some(&registry()), true, TrayRecordingStatus::Recording);
-    let manual = build_manual_menu(TrayRecordingStatus::Finalizing);
+    let manual = build_manual_menu(
+        TrayRecordingStatus::Finalizing,
+        &manual_copy()?,
+        &std::collections::BTreeMap::new(),
+    );
 
     assert_mode_entries(
         extension.entries(),
@@ -241,5 +266,35 @@ fn assert_mode_entries(
     assert!(!selectable.checked());
     assert!(selectable.radio());
     assert_eq!(selectable.enabled(), switch_enabled);
+    Ok(())
+}
+
+#[test]
+fn russian_manual_menu_shows_bound_shortcuts_and_separate_native_windows() -> Result<(), String> {
+    let copy = crate::tray::localization::Localizer::for_locale(crate::settings::UiLocale::Russian)
+        .map_err(|error| format!("{error:?}"))?;
+    let shortcuts = std::collections::BTreeMap::from([
+        ("recording-pause-resume".to_owned(), "Ctrl+F5".to_owned()),
+        ("screenshot-region".to_owned(), "Alt+F6".to_owned()),
+    ]);
+    let idle = build_manual_menu(TrayRecordingStatus::Idle, &copy, &shortcuts);
+    let region = find_item(idle.entries(), "screenshot-region").ok_or("region")?;
+    assert_eq!(region.label(), "Область");
+    assert_eq!(region.shortcut_label(), Some("Alt+F6"));
+    let panel = find_item(idle.entries(), "open-capture-panel").ok_or("panel")?;
+    assert_eq!(panel.action_kind(), Some(TrayActionKind::OpenCapturePanel));
+    assert_eq!(panel.label(), "Показать панель захвата");
+    let results = find_item(idle.entries(), "open-results").ok_or("results")?;
+    assert_eq!(results.action_kind(), Some(TrayActionKind::OpenResults));
+    assert!(results.shortcut_label().is_none());
+    for (state, id) in [
+        (TrayRecordingStatus::Recording, "recording-pause"),
+        (TrayRecordingStatus::Paused, "recording-resume"),
+    ] {
+        let menu = build_manual_menu(state, &copy, &shortcuts);
+        let item = find_item(menu.entries(), id).ok_or("control")?;
+        assert!(item.enabled());
+        assert_eq!(item.shortcut_label(), Some("Ctrl+F5"));
+    }
     Ok(())
 }

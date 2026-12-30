@@ -110,6 +110,10 @@ pub(crate) struct NativeHostTransferChunk {
 
 pub(crate) trait NativeHostSideEffects {
     #[cfg(any(windows, test))]
+    fn set_store(&self, _target: &str) -> Option<&crate::recording::RecordingTransferStore> {
+        None
+    }
+    #[cfg(any(windows, test))]
     fn recording_attachment_manifest(
         &mut self,
         _request: &crate::protocol::trajectory::ExtensionRecordingAttachmentManifestRequestMessage,
@@ -217,7 +221,6 @@ pub(crate) trait NativeHostSideEffects {
         Ok(())
     }
 
-    #[cfg(any(windows, test))]
     fn mark_tray_connection_disconnected(
         &mut self,
         _generation: u64,

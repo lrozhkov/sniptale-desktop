@@ -3,10 +3,15 @@
 mod audio_source;
 #[cfg(any(windows, test))]
 mod frame_clock;
+mod pause;
 pub(crate) mod plan;
 pub(crate) mod preflight;
 #[cfg(windows)]
 mod windows_audio;
+#[cfg(windows)]
+pub(crate) mod windows_camera;
+#[cfg(windows)]
+mod windows_clock;
 #[cfg(windows)]
 mod windows_preflight;
 #[cfg(windows)]
@@ -165,6 +170,18 @@ pub(crate) struct RecordingRuntimeStartRequest<'a> {
     pub(crate) request: &'a RecordingStartRequest,
     pub(crate) recording_id: &'a str,
     pub(crate) media_path: &'a Path,
+    pub(crate) additional: &'a [std::path::PathBuf],
+}
+
+impl RecordingRuntimeStartRequest<'_> {
+    pub(super) fn sources_match(&self) -> bool {
+        match &self.request.set {
+            None => self.additional.is_empty(),
+            Some(set) => {
+                set.valid_for(self.request) && set.additional().len() == self.additional.len()
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -190,7 +207,32 @@ pub(crate) struct FinalizedRecordingArtifact {
     pub(crate) fps: u16,
 }
 
+/// Aligned to the first ready encoder barrier, including early sound.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct FinishedSource {
+    pub(crate) artifact: FinalizedRecordingArtifact,
+    pub(crate) offset_100ns: Option<u64>,
+    pub(crate) interrupted: bool,
+}
+
+pub(crate) type FinishedSet = Vec<Result<FinishedSource, RecordingRuntimeError>>;
+
 pub(crate) trait RecordingRuntime {
+    fn primary_start_ns(&self) -> Option<u64> {
+        None
+    }
+
+    fn stop_set(
+        &mut self,
+        _request: RecordingRuntimeStopRequest<'_>,
+    ) -> Result<FinishedSet, RecordingRuntimeError> {
+        Err(RecordingRuntimeError::InvalidState)
+    }
+
+    fn source_ended(&self) -> bool {
+        false
+    }
+
     fn start_recording(
         &mut self,
         request: RecordingRuntimeStartRequest<'_>,

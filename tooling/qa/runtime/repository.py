@@ -91,6 +91,12 @@ def check_plan(targets: list[str] | None = None, *, full: bool = False) -> list[
         "ui/package-lock.json",
         "tooling/configs/qa/tool-versions.json",
         "tooling/configs/qa/toolchain-lock.json",
+        "tooling/configs/qa/exception-registry.json",
+        "tooling/configs/qa/environment-audit.json",
+        "tooling/qa/runtime/advisories.py",
+        "tooling/qa/runtime/environment_audit.py",
+        "tooling/qa/runtime/tool_risks.py",
+        "tooling/qa/wrappers/environment-audit.sh",
     }
     for path in paths:
         if path in dependencies:

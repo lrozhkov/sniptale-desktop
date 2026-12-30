@@ -47,7 +47,7 @@
         {
           "uses": "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
           "with": {
-            "python-version": "3.15.2"
+            "python-version": "3.15.3"
           }
         },
         {
@@ -108,7 +108,7 @@
         {
           "uses": "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
           "with": {
-            "python-version": "3.15.2"
+            "python-version": "3.15.3"
           }
         },
         {
@@ -129,8 +129,8 @@
           "run": "tooling/qa/installers/install-script-tools.sh"
         },
         {
-          "name": "Install pinned UI browser and system dependencies",
-          "run": "source tooling/qa/runtime/script-tools-env.sh\nscript_tools_env \"$PWD\" --require-node\nnode ui/node_modules/playwright-core/cli.js install --with-deps chromium",
+          "name": "Install pinned UI browsers and system dependencies",
+          "run": "source tooling/qa/runtime/script-tools-env.sh\nscript_tools_env \"$PWD\" --require-node\nnode ui/node_modules/playwright-core/cli.js install --with-deps chromium webkit",
           "if": "steps.scope.outputs.ui == 'true'"
         },
         {
@@ -257,7 +257,7 @@
         {
           "uses": "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
           "with": {
-            "python-version": "3.15.2"
+            "python-version": "3.15.3"
           }
         },
         {

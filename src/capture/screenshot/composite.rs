@@ -85,7 +85,7 @@ pub(crate) fn crop_bgra_frame(
     })
 }
 
-fn validate_frame_for_bounds(
+pub(in crate::capture) fn validate_frame_for_bounds(
     frame: &CapturedScreenshotFrame,
     bounds: PhysicalRect,
 ) -> Result<(), ScreenshotCaptureError> {

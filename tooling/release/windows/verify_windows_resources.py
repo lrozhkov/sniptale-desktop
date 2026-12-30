@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 RESOURCE = ROOT / "resources/windows"
-REQUIRED_SIZES = {16, 20, 24, 32, 40, 48, 64, 128}
+REQUIRED_SIZES = {16, 20, 24, 28, 30, 32, 36, 40, 44, 48, 56, 60, 64, 72, 80, 96, 128, 256}
 
 
 def ico_sizes(path: Path) -> set[int]:

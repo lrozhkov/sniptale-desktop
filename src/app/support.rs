@@ -20,7 +20,9 @@ use crate::{
         ObservabilitySnapshot, runtime_observability_json, runtime_observability_snapshot,
         runtime_recent_errors_json, write_runtime_bundle,
     },
-    install::{INSTALLER_VERSION, NATIVE_HOST_MANIFEST_VERSION},
+    install::{
+        INSTALLER_VERSION, InstallChannel, NATIVE_HOST_MANIFEST_VERSION, expected_install_identity,
+    },
     install::{RepairRegistrationReport, current_repair_registration_report},
     protocol::{CACHE_SCHEMA_VERSION, PROTOCOL_VERSION, SETTINGS_SCHEMA_VERSION},
 };
@@ -29,6 +31,7 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 struct VersionJson {
     app_version: &'static str,
+    build: BuildIdentity,
     protocol_version: u16,
     settings_schema_version: u16,
     app_cache_schema_version: u16,
@@ -40,7 +43,35 @@ struct VersionJson {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct BuildIdentity {
+    label: &'static str,
+    stage: &'static str,
+    install_channel: InstallChannel,
+    sha: Option<&'static str>,
+    source_state: &'static str,
+    run_id: Option<&'static str>,
+    run_number: Option<&'static str>,
+    run_attempt: Option<&'static str>,
+}
+
+fn build_identity() -> BuildIdentity {
+    let sha = env!("DESKTOP_SOURCE_SHA");
+    BuildIdentity {
+        label: env!("DESKTOP_BUILD_LABEL"),
+        stage: env!("DESKTOP_RELEASE_STAGE"),
+        install_channel: expected_install_identity().channel,
+        sha: (!sha.is_empty()).then_some(sha),
+        source_state: env!("DESKTOP_SOURCE_STATE"),
+        run_id: option_env!("DESKTOP_RUN_ID").filter(|value| !value.is_empty()),
+        run_number: option_env!("DESKTOP_RUN_NUMBER").filter(|value| !value.is_empty()),
+        run_attempt: option_env!("DESKTOP_RUN_ATTEMPT").filter(|value| !value.is_empty()),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct DoctorJson {
+    build: BuildIdentity,
     process_mode: &'static str,
     status: &'static str,
     repair_required: bool,
@@ -110,6 +141,7 @@ fn write_json_line<T: Serialize>(stdout: &mut impl Write, payload: &T) -> Result
 fn runtime_version_json() -> VersionJson {
     VersionJson {
         app_version: env!("CARGO_PKG_VERSION"),
+        build: build_identity(),
         protocol_version: PROTOCOL_VERSION,
         settings_schema_version: SETTINGS_SCHEMA_VERSION,
         app_cache_schema_version: CACHE_SCHEMA_VERSION,
@@ -123,6 +155,7 @@ fn runtime_version_json() -> VersionJson {
 fn runtime_doctor_json() -> DoctorJson {
     let report = runtime_doctor_report();
     DoctorJson {
+        build: build_identity(),
         process_mode: ProcessMode::DoctorJson.as_str(),
         status: if report.repair_required {
             "fail"

@@ -27,7 +27,7 @@ use crate::{
 #[cfg(test)]
 use crate::{
     ipc::{PipeServerAuth, authenticate_server_pipe, read_payload},
-    protocol::{EXTENSION_TO_HOST_MAX_MESSAGE_BYTES, parse_wire_message},
+    protocol::{EXTENSION_TO_HOST_MAX_MESSAGE_BYTES, parse_browser_message},
 };
 
 #[cfg(test)]
@@ -208,7 +208,7 @@ fn handle_forwarded_payload(
     payload: &[u8],
     effects: &mut impl NativeHostSideEffects,
 ) -> Result<(), AgentPipeSessionError> {
-    let message = parse_wire_message(payload).map_err(AgentPipeSessionError::Protocol)?;
+    let message = parse_browser_message(payload).map_err(AgentPipeSessionError::Protocol)?;
     let value: Value = serde_json::from_slice(payload).map_err(AgentPipeSessionError::Json)?;
     let responses = responses_for_message_with_effects(session, &message, &value, effects);
     write_response_batch(pipe, responses)
@@ -225,8 +225,18 @@ pub(super) fn write_response_batch(
     for response in responses {
         let response_payload =
             serde_json::to_vec(&response).map_err(AgentPipeSessionError::Json)?;
-        if let Err(error) =
-            parse_wire_message_with_limit(&response_payload, HOST_TO_EXTENSION_MAX_MESSAGE_BYTES)
+        let parsed =
+            parse_wire_message_with_limit(&response_payload, HOST_TO_EXTENSION_MAX_MESSAGE_BYTES);
+        if matches!(
+            parsed,
+            Ok(crate::protocol::WireMessage::AppSetChunk(_)
+                | crate::protocol::WireMessage::AppSetHistory(_)
+                | crate::protocol::WireMessage::AppSetOffer(_))
+        ) {
+            return Err(AgentPipeSessionError::ResponseQueueClosed);
+        }
+        if let Err(error) = parsed
+            && crate::protocol::recording_set::ReadGrant::parse(&response_payload).is_none()
             && crate::protocol::trajectory::parse_trajectory_read_grant(&response_payload).is_err()
             && crate::protocol::recording_events::parse_events_read_grant(&response_payload)
                 .is_err()

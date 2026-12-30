@@ -978,5 +978,178 @@
       "totalBytes": 5528,
       "streamSha256": "f5e2d14b54e7c81b7ef5d43116e3f79878f1706ac70de0435b56878b32392387"
     }
+  },
+  "ExtensionRenderRequestMessage": {
+    "protocolVersion": 3,
+    "protocol": "render-jobs-v1",
+    "requestId": "11111111-1111-4111-8111-000000000010",
+    "connectionId": "test-session-01",
+    "type": "extension.render.request",
+    "request": {
+      "op": "capabilities"
+    }
+  },
+  "AppRenderReplyMessage": {
+    "protocolVersion": 2,
+    "protocol": "render-jobs-v1",
+    "requestId": "11111111-1111-4111-8111-000000000012",
+    "connectionId": "test-session-01",
+    "type": "app.render.reply",
+    "reply": {
+      "op": "granted",
+      "jobId": "11111111-1111-4111-8111-000000000002",
+      "direction": "upload",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "offset": 0,
+      "length": 15,
+      "port": 41460,
+      "ticket": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXU",
+      "expiresAtEpochMs": 2000000000000,
+      "host": "example.invalid"
+    }
+  },
+  "AppRecordingSetOfferMessage": {
+    "type": "app.recording.set.offer",
+    "protocolVersion": 2,
+    "controllerLeaseId": "lease-fixture",
+    "deliveryId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "revision": 1,
+    "manifestSha256": "aa7606021aa209a4967d75ec134a19de9c47d05d995e555fbd783778e0dfd888",
+    "acceptId": null,
+    "manifestJson": "{\"version\":1,\"deliveryId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"revision\":1,\"primaryKey\":\"55555555555555555555555555555555\",\"durationUs\":2000000,\"chunkBytes\":524288,\"openEditor\":false,\"members\":[{\"key\":\"55555555555555555555555555555555\",\"role\":\"region\",\"width\":1280,\"height\":720,\"fpsNum\":30,\"fpsDen\":1,\"fileDurationUs\":2000000,\"audio\":\"none\",\"totalBytes\":524289,\"chunkCount\":2,\"sha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"runs\":[[0,2000000,0,2000000]],\"audioRuns\":[]}],\"cursor\":null,\"events\":null}"
+  },
+  "ExtensionRecordingSetRequestMessage": {
+    "type": "extension.recording.set.chunkRequest",
+    "protocolVersion": 2,
+    "controllerLeaseId": "lease-fixture",
+    "deliveryId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "revision": 1,
+    "manifestSha256": "9a25ee544c6ee4187d40e621be02dbd98fbf2940b105433c003cbd46ca3d6e84",
+    "acceptId": null,
+    "requestId": "77777777777777777777777777777777",
+    "key": "11111111111111111111111111111111",
+    "chunkIndex": 0
+  },
+  "AppRecordingSetChunkMessage": {
+    "type": "app.recording.set.chunk",
+    "protocolVersion": 2,
+    "controllerLeaseId": "lease-fixture",
+    "deliveryId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "revision": 1,
+    "manifestSha256": "9a25ee544c6ee4187d40e621be02dbd98fbf2940b105433c003cbd46ca3d6e84",
+    "acceptId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "requestId": "77777777777777777777777777777777",
+    "key": "11111111111111111111111111111111",
+    "chunkIndex": 0,
+    "chunkByteOffset": 0,
+    "chunkRawBytes": 1,
+    "chunkSha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    "base64": "YWJj"
+  },
+  "ExtensionRecordingSetAckMessage": {
+    "type": "extension.recording.set.ack",
+    "protocolVersion": 2,
+    "controllerLeaseId": "lease-fixture",
+    "deliveryId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "revision": 1,
+    "manifestSha256": "9a25ee544c6ee4187d40e621be02dbd98fbf2940b105433c003cbd46ca3d6e84",
+    "acceptId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "receipt": {
+      "version": 1,
+      "durable": true,
+      "totalBytes": 4045728,
+      "members": [
+        {
+          "key": "11111111111111111111111111111111",
+          "totalBytes": 2097152,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "key": "11111111111111111111111111111111",
+          "totalBytes": 900000,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        {
+          "key": "33333333333333333333333333333333",
+          "totalBytes": 524288,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        {
+          "key": "44444444444444444444444444444444",
+          "totalBytes": 524288,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      ]
+    }
+  },
+  "ExtensionRecordingSetRejectMessage": {
+    "type": "extension.recording.set.reject",
+    "protocolVersion": 2,
+    "controllerLeaseId": "lease-fixture",
+    "deliveryId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "revision": 1,
+    "manifestSha256": "9a25ee544c6ee4187d40e621be02dbd98fbf2940b105433c003cbd46ca3d6e84",
+    "acceptId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "reason": "unexpected"
+  },
+  "AppRecordingSetWithdrawMessage": {
+    "type": "app.recording.set.withdraw",
+    "protocolVersion": 2,
+    "controllerLeaseId": "lease-fixture",
+    "deliveryId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "revision": 1,
+    "manifestSha256": "9a25ee544c6ee4187d40e621be02dbd98fbf2940b105433c003cbd46ca3d6e84"
+  },
+  "ExtensionRecordingSetHistoryMessage": {
+    "type": "extension.recording.set.history",
+    "protocolVersion": 2,
+    "controllerLeaseId": "lease-fixture",
+    "deliveryId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "revision": 1,
+    "manifestSha256": "9a25ee544c6ee4187d40e621be02dbd98fbf2940b105433c003cbd46ca3d6e84",
+    "acceptId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "key": "11111111111111111111111111111111",
+    "message": {
+      "type": "extension.recording.attachment.manifest.request",
+      "protocolVersion": 2,
+      "controllerLeaseId": "other",
+      "recordingId": "recording-cba22f59c50574dc362316ecb3e113b31b3272a4cb5a33a96fb737342e930520",
+      "trajectoryId": "0123456789abcdef0123456789abcdef",
+      "requestId": "request-trajectory-fixture",
+      "nextSequence": 0,
+      "prefixSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "AppRecordingSetHistoryMessage": {
+    "type": "app.recording.set.history",
+    "protocolVersion": 2,
+    "controllerLeaseId": "lease-fixture",
+    "deliveryId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "revision": 1,
+    "manifestSha256": "9a25ee544c6ee4187d40e621be02dbd98fbf2940b105433c003cbd46ca3d6e84",
+    "acceptId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "key": "11111111111111111111111111111111",
+    "message": {
+      "type": "app.recording.stopped",
+      "protocolVersion": 2,
+      "controllerLeaseId": "lease-fixture",
+      "recordingId": "recording-cba22f59c50574dc362316ecb3e113b31b3272a4cb5a33a96fb737342e930520",
+      "trajectoryId": "0123456789abcdef0123456789abcdef",
+      "videoSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "descriptor": {
+        "format": "cursor-trajectory-v1",
+        "formatVersion": 1,
+        "algorithm": "sed-window-v1",
+        "encoding": "json-ascii-int-v1",
+        "trajectoryId": "0123456789abcdef0123456789abcdef",
+        "state": "complete",
+        "finalized": true,
+        "totalBlocks": 1,
+        "totalRecords": 4,
+        "totalSamples": 2,
+        "totalBytes": 837,
+        "streamSha256": "40061cdce3d70669d4925dac00082e64712777357946c5ce0e1af66fa8eb7359"
+      }
+    }
   }
 }

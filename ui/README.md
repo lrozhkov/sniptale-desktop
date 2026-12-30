@@ -10,7 +10,7 @@ Use the Node version in the repository tool catalog. Install the locked dependen
 tooling/qa/installers/install-script-tools.sh
 source tooling/qa/runtime/script-tools-env.sh
 script_tools_env "$PWD" --require-node
-node ui/node_modules/playwright-core/cli.js install chromium
+node ui/node_modules/playwright-core/cli.js install chromium webkit
 ```
 
 Start the browser sandbox:
@@ -21,6 +21,8 @@ npm --prefix ui run sandbox
 
 Open [the sandbox](http://127.0.0.1:5173/sandbox). Styling changes use Vite hot reload. They do not compile Rust or build an installer.
 
+Open `/result?keyboard=cmd` to try Command shortcuts. Open `/settings?keyboard=super` to see Super labels. These options apply only to browser fixtures.
+
 ## Check the frontend
 
 ```bash
@@ -29,7 +31,7 @@ npm --prefix ui run build
 npm --prefix ui run test:browser
 ```
 
-Canonical checkpoint runs the frontend build, contract tests, and browser matrix. CI uses the same commands. The browser check uses the Chromium revision selected by the locked Playwright dependency. Reuse the existing browser cache when available. It writes screenshots and results under `.tmp/qa/ui-browser/`.
+Checkpoint and CI run the frontend build, contract tests, and the same scenarios in Chromium and WebKit. Use the browser revisions from the locked Playwright dependency. A failure in either engine fails the check. See `.tmp/qa/ui-browser/chromium/` and `.tmp/qa/ui-browser/webkit/` for screenshots and `result.json`.
 
 The shared components live in `src/components/`. `src/client/` owns the typed bridge and response validation. Only its Tauri transport imports the desktop API. `src/sandbox/` supplies controlled responses. Rust retains product state and command validation.
 

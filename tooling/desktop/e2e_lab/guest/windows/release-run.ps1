@@ -300,7 +300,7 @@ Add-Test "first-run" {
   if ($browserProfile.operatingMode -ne "manual" -or $browserProfile.manualProfile.destination.path -ne $exports) { throw "first-run UI did not persist Manual destination" }
   Wait-For {
     $settings.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
-      [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,"Changes applied"))
+      [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,"No pending changes"))
   } | Out-Null
   [AlphaUi]::PostMessage([IntPtr]$settings.Current.NativeWindowHandle,0x0010,[UIntPtr]::Zero,[IntPtr]::Zero) | Out-Null
   Wait-For { Window-Hidden $settings } | Out-Null

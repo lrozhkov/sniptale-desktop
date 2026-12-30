@@ -19,6 +19,13 @@ import alpha_acceptance as acceptance  # noqa: E402 -- resolve the standalone re
 
 
 class AlphaArtifactTests(unittest.TestCase):
+    def test_release_links_to_the_exact_sources_and_build_instructions(self) -> None:
+        commit = "a" * 40
+        notice = publish.source_notice(commit)
+        self.assertIn("AGPL-3.0-or-later", notice)
+        self.assertIn(f"https://github.com/{publish.REPO}/archive/{commit}.zip", notice)
+        self.assertIn(f"https://github.com/{publish.REPO}/blob/{commit}/README.md", notice)
+
     commit = "a" * 40
     version = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
     tag = f"v{version}-alpha.1"
@@ -104,7 +111,12 @@ class AlphaArtifactTests(unittest.TestCase):
                     record = json.loads(path.read_text())
                     record["mode"] = {"qa:checkpoint": "full", "qa:fast": "release"}.get(record["wrapperId"], "default")
                     path.write_text(json.dumps(record))
-                for owner, mode in (("qa:checkpoint", "scoped"), ("qa:fast", "source")):
+                for owner, mode in (
+                    ("qa:checkpoint", "scoped"),
+                    ("qa:fast", "source"),
+                    ("qa:fast", "local-dependencies"),
+                    ("qa:environment-audit", "local-dependencies"),
+                ):
                     path = next(p for p in records.glob("*.json") if json.loads(p.read_text())["wrapperId"] == owner)
                     value = json.loads(path.read_text())
                     accepted_mode = value["mode"]
@@ -133,8 +145,9 @@ class AlphaArtifactTests(unittest.TestCase):
                 "tree": "b" * 40,
                 "gates": {name: {"runId": "local-gate", "recordSha256": "f" * 64} for name in artifacts.GATES},
                 "files": artifacts.files(qa),
-                "runId": "local",
-                "runAttempt": "local",
+                "runId": "12",
+                "runNumber": "7",
+                "runAttempt": "2",
             },
         )
         for source, target in [
@@ -147,7 +160,23 @@ class AlphaArtifactTests(unittest.TestCase):
         shutil.copytree(ROOT / "LICENSES", directory / "LICENSES")
         (directory / f"SniptaleNativeAgent-dev-{self.version}.msi").write_bytes(b"msi")
         (directory / "sniptale-native-agent.exe").write_bytes(b"exe")
-        (directory / "build-environment.json").write_text("{}")
+        runtime = {
+            "processMode": "version-json",
+            "platformKind": "windows",
+            "appVersion": self.version,
+            "installerVersion": self.version,
+            "build": {
+                "sha": self.commit,
+                "stage": "alpha.1",
+                "installChannel": "dev",
+                "label": f"{self.version}-alpha.1 · #7.2 · {self.commit[:10]}",
+                "sourceState": "clean",
+                "runId": "12",
+                "runNumber": "7",
+                "runAttempt": "2",
+            },
+        }
+        artifacts.write_json(directory / "build-environment.json", {"versionJson": runtime})
         artifacts.write_json(
             directory / "native-host.json",
             {
@@ -159,9 +188,24 @@ class AlphaArtifactTests(unittest.TestCase):
         with (
             mock.patch.object(artifacts, "assert_source"),
             mock.patch.object(artifacts, "git", return_value="b" * 40),
-            mock.patch.dict(artifacts.os.environ, {"GITHUB_RUN_ID": "local", "GITHUB_RUN_ATTEMPT": "local"}),
+            mock.patch.dict(
+                artifacts.os.environ, {"GITHUB_RUN_ID": "12", "GITHUB_RUN_NUMBER": "7", "GITHUB_RUN_ATTEMPT": "2"}
+            ),
         ):
             artifacts.seal(directory, self.commit, self.tag)
+
+    def test_built_exe_must_identify_the_same_source_run_stage_and_product(self):
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            self.bundle(directory)
+            runtime = artifacts.read_json(directory / "build-environment.json")["versionJson"]
+            provenance = artifacts.read_json(directory / "provenance.json")
+            for key in ("appVersion", "installerVersion", "platformKind", "processMode"):
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "EXE version"):
+                    artifacts.verify_runtime({**runtime, key: "other"}, provenance)
+            for key in runtime["build"]:
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "EXE version"):
+                    artifacts.verify_runtime({**runtime, "build": {**runtime["build"], key: "other"}}, provenance)
 
     def test_bundle_accepts_exact_inventory_and_rejects_mutations(self):
         for mutation in ("none", "extra", "missing", "corrupt", "symlink", "identity"):
@@ -234,7 +278,7 @@ class AlphaArtifactTests(unittest.TestCase):
                 publish.admit(run, artifact, receipt, self.commit, self.tag)
 
     def test_tag_rejects_stable_path_and_shell_inputs(self):
-        for value in ("v1.0.0", "../v0.1.0-alpha.1", "v0.1.0-alpha.0", "v0.1.0-alpha.1;id"):
+        for value in ("v1.0.0", "../v0.1.0-alpha.1", "v0.1.0-alpha.0", "v0.01.2-alpha.1", "v0.1.0-alpha.1;id"):
             with self.assertRaises(ValueError):
                 artifacts.version_tag(value)
 

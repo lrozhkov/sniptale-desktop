@@ -1,11 +1,9 @@
 # Windows resources
 
-The tracked PNG sources come from the original Sniptale icon set. `tooling/release/windows/verify_windows_resources.py` checks their SHA-256 values.
+The Sniptale Iris B2 package supplies the application icons and the tray animation. Resource 101 supplies the main icon for the application, the installer, and the tray. Resources 102 and 103 supply static alternatives for recording and pause.
 
-| File | SHA-256 |
-| --- | --- |
-| `sniptale-16.png` | `35e438c3cf7e8223aa27331ddbfefe238cc67534d48aa998db57de61dcdd2ebe` |
-| `sniptale-48.png` | `25139af0656546dde6d3bea4a1e08010b6f54a49e4d5c55595e0cd1a8d3a50ce` |
-| `sniptale-128.png` | `d406ccce1a48693f6b131ba8df6a11a567bd33b6bef18513377c3663c09ef0d6` |
+Each ICO file contains 18 sizes from 16 to 256 pixels. The [resource check](../../tooling/release/windows/verify_windows_resources.py) lists the required sizes. The PNG files in `icons` contain the main design at each size.
 
-`sniptale.ico` contains 16, 20, 24, 32, 40, 48, 64, and 128 pixel entries. Recording and paused variants use static red and amber badges.
+Each strip in `tray/strips` contains 17 frames. Each matching sheet in `tray/timer` contains the timer plates and digits. The [tray renderer](../../src/tray/icon/pixels.rs) uses these sheets without a font installation. The digits use the existing [Golos UI license](../../ui/src/styles/fonts/golos-ui/LICENSE.txt).
+
+The [transition table](../../src/tray/icon/motion.rs) uses the start, pause, resume, stop, and paused stop sequences from the package. The files in `tray/timer/examples` show the expected result at 1 minute and 23 seconds.

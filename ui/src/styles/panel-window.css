@@ -1,9 +1,49 @@
 @layer components {
 :root[data-capture-window] body { background: transparent; overflow: hidden; }
 .desktop-panel-host { position: absolute; left: var(--panel-left); top: var(--panel-top); inline-size: max-content; max-inline-size: calc(100vw - var(--panel-left) - 12px); }
-.desktop-panel-host .capture-feedback { max-block-size: max(32px, calc(100vh - var(--panel-top) - 74px)); overflow: auto; }
-.desktop-panel-host[data-feedback-above='true'] .capture-feedback { inset-block-start: auto; inset-block-end: calc(100% + 12px); max-block-size: max(32px, calc(var(--panel-top) - 24px)); }
+.desktop-panel-host .capture-feedback {
+  --feedback-gap: 12px;
+  inset-block-start: calc(100% + var(--feedback-gap));
+  /* Keep 8px of the 12px outer margin for the shadow. The frame measures scrollHeight without borders. */
+  max-block-size: max(32px, calc(var(--feedback-room) - var(--feedback-gap) - 8px));
+  align-items: safe center; overflow: auto;
+}
+.desktop-panel-host[data-feedback-above='true'] .capture-feedback {
+  inset-block-start: auto; inset-block-end: calc(100% + var(--feedback-gap));
+}
 .desktop-panel-host .dialog-surface::backdrop { background: transparent; }
-.desktop-panel-host .dialog-surface { max-block-size: calc(100vh - 24px); overflow: auto; }
-.panel-window-failure { position: fixed; inset-inline: 12px; inset-block-end: 4px; font-size: 12px; color: var(--danger); background: var(--panel); }
+.desktop-panel-host .capture-toolbar .choice-menu { position: static; }
+.desktop-panel-host .menu-trigger { position: relative; }
+.desktop-panel-host :is(.parameter-surface, .dialog-surface) {
+  position: fixed; margin-block: 0;
+  inset-block-start: calc(var(--panel-top) + var(--bar-height) + 10px); inset-block-end: auto;
+  max-block-size: min(496px, calc(var(--overlay-room) - 18px)); overflow: auto;
+}
+.desktop-panel-host .parameter-surface { inset-inline-start: 12px; }
+.desktop-panel-host .audio-source .parameter-surface {
+  inset-inline-start: clamp(12px, calc(50vw - 150px), 180px);
+}
+.desktop-panel-host[data-overlay-above='true'] :is(.parameter-surface, .dialog-surface) {
+  inset-block-start: auto; inset-block-end: calc(100vh - var(--panel-top) + 10px);
+}
+/* Keep the same reading order and control widths in a short work area. */
+.desktop-panel-host[data-short-menu='true'] .parameter-surface:has(.source-options) {
+  padding-block: 6px;
+  .source-option { padding-block: 5px; }
+  .session-row, .capture-setup-summary summary, .session-link { min-block-size: 24px; }
+  .quality-option { padding-block: 3px; }
+  .quality-row, .session-options > .session-row { margin-block-start: 3px; }
+  .capture-setup-summary { margin-block-start: 4px; padding-block-start: 2px; }
+  .session-details { margin-block-start: 2px; gap: 2px; }
+  .session-footer { margin-block-start: 2px; padding-block-start: 3px; }
+  .session-link { padding-block: 0; }
+}
+@media (min-width: 440px) {
+  .desktop-panel-host[data-short-menu='true'] [data-kind='video'] .session-details {
+    grid-template-columns: auto 1fr; column-gap: 16px;
+    > :not(:has(input[type='checkbox'])) { grid-column: 1 / -1; }
+    .session-row:has(input[type='checkbox']) { flex-direction: row-reverse; }
+  }
+}
+.panel-window-failure { position: absolute; inset-inline: 0; inset-block-end: 0; font-size: 12px; color: var(--danger); background: var(--panel); }
 }

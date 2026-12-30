@@ -26,6 +26,11 @@ allow = [
 [licenses.private]
 ignore = false
 
+[[licenses.exceptions]]
+name = "sniptale-native-agent"
+version = "=0.1.1"
+allow = ["AGPL-3.0-or-later"]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"

@@ -10,7 +10,6 @@ pub(super) fn control_for_action(action_id: &str) -> Option<RecordingControl> {
         id if id == ShellActionId::RecordingPause.as_str() => Some(RecordingControl::Pause),
         id if id == ShellActionId::RecordingResume.as_str() => Some(RecordingControl::Resume),
         id if id == ShellActionId::RecordingStop.as_str() => Some(RecordingControl::Stop),
-        id if id == ShellActionId::RecordingCancel.as_str() => Some(RecordingControl::Cancel),
         _ => None,
     }
 }

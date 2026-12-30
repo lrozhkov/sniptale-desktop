@@ -9,7 +9,7 @@ use super::screenshot::{
     CapturedScreenshotFrame, ScreenshotCaptureError, ScreenshotCaptureRunner,
     ScreenshotCaptureService, ScreenshotFrameProvider, ScreenshotPngWriter,
     composite::{composite_bgra_frames, crop_bgra_frame},
-    region::{ScreenshotFrameRequest, ScreenshotRegionSelector},
+    region::{ScreenshotRegionSelector, SelectedRegion},
 };
 use super::screenshot::{ScreenshotPlanError, plan_screenshot, validate_raw_frame_bounds};
 use super::sources::{
@@ -140,7 +140,7 @@ struct FakeFrameProvider;
 impl ScreenshotFrameProvider for FakeFrameProvider {
     fn capture_frame(
         &mut self,
-        _request: ScreenshotFrameRequest<'_>,
+        _request: &ScreenshotCaptureRequest,
     ) -> Result<CapturedScreenshotFrame, ScreenshotCaptureError> {
         Ok(CapturedScreenshotFrame {
             bounds: PhysicalRect {
@@ -158,34 +158,17 @@ impl ScreenshotFrameProvider for FakeFrameProvider {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct RegionAwareFrameProvider;
+struct NoRecapture;
 
-impl ScreenshotFrameProvider for RegionAwareFrameProvider {
+impl ScreenshotFrameProvider for NoRecapture {
     fn capture_frame(
         &mut self,
-        request: ScreenshotFrameRequest<'_>,
+        _request: &ScreenshotCaptureRequest,
     ) -> Result<CapturedScreenshotFrame, ScreenshotCaptureError> {
-        let region = request
-            .selected_region
-            .ok_or(ScreenshotCaptureError::UnsupportedMode)?;
-        let pixel_bytes = region
-            .width
-            .checked_mul(region.height)
-            .and_then(|pixels| pixels.checked_mul(4))
-            .ok_or(ScreenshotCaptureError::RawFrameTooLarge)?;
-        let pixel_len =
-            usize::try_from(pixel_bytes).map_err(|_| ScreenshotCaptureError::RawFrameTooLarge)?;
-        Ok(CapturedScreenshotFrame {
-            bounds: region,
-            width: region.width,
-            height: region.height,
-            stride: region.width * 4,
-            bgra_pixels: vec![0; pixel_len],
-        })
+        Err(ScreenshotCaptureError::UnsupportedMode)
     }
 }
 
-#[derive(Clone, Copy, Debug)]
 struct FakeRegionSelector {
     region: PhysicalRect,
 }
@@ -194,8 +177,17 @@ impl ScreenshotRegionSelector for FakeRegionSelector {
     fn select_region(
         &mut self,
         _request: &ScreenshotCaptureRequest,
-    ) -> Result<PhysicalRect, ScreenshotCaptureError> {
-        Ok(self.region)
+    ) -> Result<SelectedRegion, ScreenshotCaptureError> {
+        let bounds = PhysicalRect {
+            x: -20,
+            y: 0,
+            width: 64,
+            height: 64,
+        };
+        Ok(SelectedRegion {
+            frozen: captured_frame(bounds, &vec![42; 64 * 64 * 4]),
+            bounds: self.region,
+        })
     }
 }
 
