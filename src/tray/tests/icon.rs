@@ -29,10 +29,13 @@ fn tray_icon_adds_then_updates_only_when_state_changes() {
 }
 
 #[test]
-fn manual_tooltip_does_not_claim_the_extension_is_disconnected() {
-    let tooltip = manual_tray_icon_tooltip(TrayRecordingStatus::Idle);
-    assert_eq!(tooltip, "Sniptale: Manual, idle");
+fn manual_tooltip_does_not_claim_the_extension_is_disconnected()
+-> Result<(), crate::tray::localization::LocalizationError> {
+    let copy = crate::tray::localization::Localizer::new(&["en-US"])?;
+    let tooltip = manual_tray_icon_tooltip(TrayRecordingStatus::Idle, &copy);
+    assert!(tooltip.contains("Ready"));
     assert!(!tooltip.contains("disconnected"));
+    Ok(())
 }
 
 #[test]
@@ -41,12 +44,13 @@ fn tray_icon_variant_keeps_active_and_paused_states_distinct() {
     assert_eq!(tray_icon_variant(&state), TrayIconVariant::Normal);
     for recording in [
         TrayRecordingStatus::Preparing,
-        TrayRecordingStatus::Recording,
         TrayRecordingStatus::Finalizing,
     ] {
         state.recording = recording;
-        assert_eq!(tray_icon_variant(&state), TrayIconVariant::Recording);
+        assert_eq!(tray_icon_variant(&state), TrayIconVariant::Normal);
     }
+    state.recording = TrayRecordingStatus::Recording;
+    assert_eq!(tray_icon_variant(&state), TrayIconVariant::Recording);
     state.recording = TrayRecordingStatus::Paused;
     assert_eq!(tray_icon_variant(&state), TrayIconVariant::Paused);
 }

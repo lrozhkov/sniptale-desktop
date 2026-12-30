@@ -13,11 +13,22 @@ use super::{
     reconnect::{append_pending_recording_notifications, append_pending_screenshot_notifications},
 };
 
+#[derive(Clone, Copy)]
+pub(super) enum Acquisition<'a> {
+    Browser(&'a crate::protocol::ControllerAcquireReason),
+    #[cfg(any(windows, test))]
+    Selection,
+}
+
 pub(super) fn controller_acquire_responses(
     session: &mut NativeHostSession,
     acquire: &ExtensionControllerAcquireMessage,
+    origin: Acquisition<'_>,
     effects: &mut impl NativeHostSideEffects,
 ) -> Vec<Value> {
+    #[cfg(any(windows, test))]
+    session.invalidate_render_grant();
+    session.render.register(None);
     let now_epoch_ms = session.trusted_epoch_ms(acquire.requested_at_epoch_ms);
     if !session.handshake_accepted {
         return vec![handshake_failure(
@@ -66,11 +77,7 @@ pub(super) fn controller_acquire_responses(
     };
     let Ok(decision) = session.acquire_controller_lease(
         controller,
-        if session.desktop_owned() {
-            &crate::protocol::ControllerAcquireReason::UserRequestedTakeover
-        } else {
-            &acquire.reason
-        },
+        origin,
         now_epoch_ms,
         requested_lease_id.clone(),
     ) else {
@@ -81,6 +88,12 @@ pub(super) fn controller_acquire_responses(
             },
             Some(&acquire.connection_id),
         )];
+    };
+    session
+        .render
+        .register(session.registered_controller.as_ref());
+    let Some(decision) = decision else {
+        return Vec::new();
     };
     granted_controller_responses(
         session,
@@ -106,6 +119,10 @@ fn granted_controller_responses(
                 crate::settings::BrowserTarget::from_controller(&decision.controller)
         {
             effects.bind_browser_target(&target.id);
+        }
+        #[cfg(any(windows, test))]
+        {
+            session.delivery_expires_ms = Some(decision.expires_at_epoch_ms);
         }
         session.controller_lease_id = Some(lease_id);
         session.active_controller = Some(decision.controller.clone());
@@ -165,6 +182,7 @@ fn desktop_selection_response(
             ));
         };
         if registry.selected_target_id() != Some(target.id.as_str()) {
+            session.render.register(Some(controller));
             let selection = if registry.selected_target_id().is_none() {
                 crate::protocol::TargetSelectionStatus::SelectionRequired
             } else {

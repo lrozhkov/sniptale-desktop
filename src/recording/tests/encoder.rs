@@ -141,7 +141,8 @@ fn mp4_sink_writer_plan_uses_h264_aac_browser_playable_stream_settings() -> Resu
     let plan = plan_encoder(encoder_request(), encoder_capabilities())
         .map_err(|error| format!("{error:?}"))?;
     let mix = mixed_audio_plan().map_err(|error| format!("{error:?}"))?;
-    let writer = build_mp4_sink_writer_plan(plan, &mix).map_err(|error| format!("{error:?}"))?;
+    let writer =
+        build_mp4_sink_writer_plan(plan, Some(&mix)).map_err(|error| format!("{error:?}"))?;
 
     assert_eq!(writer.video.width, 1920);
     assert_eq!(writer.video.height, 1080);
@@ -152,10 +153,11 @@ fn mp4_sink_writer_plan_uses_h264_aac_browser_playable_stream_settings() -> Resu
     assert_eq!(writer.video.top_down_stride_bytes, 7_680);
     assert_eq!(writer.video.profile, H264Profile::Main);
     assert_eq!(writer.video.level, H264Level::L4_0);
-    assert_eq!(writer.audio.sample_rate_hz, 48_000);
-    assert_eq!(writer.audio.channels, 2);
-    assert_eq!(writer.audio.average_bitrate_bps, 160_000);
-    assert_eq!(writer.audio.average_bytes_per_second, 20_000);
+    let audio = writer.audio.ok_or("missing audio")?;
+    assert_eq!(audio.sample_rate_hz, 48_000);
+    assert_eq!(audio.channels, 2);
+    assert_eq!(audio.average_bitrate_bps, 160_000);
+    assert_eq!(audio.average_bytes_per_second, 20_000);
     Ok(())
 }
 
@@ -170,7 +172,7 @@ fn mp4_sink_writer_plan_rejects_aac_incompatible_target_format() -> Result<(), S
     };
 
     assert_eq!(
-        build_mp4_sink_writer_plan(plan, &mix),
+        build_mp4_sink_writer_plan(plan, Some(&mix)),
         Err(SinkWriterPlanError::AudioFormat)
     );
 
@@ -179,7 +181,7 @@ fn mp4_sink_writer_plan_rejects_aac_incompatible_target_format() -> Result<(), S
         channels: 6,
     };
     assert_eq!(
-        build_mp4_sink_writer_plan(plan, &mix),
+        build_mp4_sink_writer_plan(plan, Some(&mix)),
         Err(SinkWriterPlanError::AudioFormat)
     );
     Ok(())

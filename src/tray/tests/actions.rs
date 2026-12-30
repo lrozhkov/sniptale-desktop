@@ -26,12 +26,14 @@ fn shell_action_ids_are_stable_and_native_only() {
         ShellActionId::ModeExtensionManaged,
         ShellActionId::ModeManual,
         ShellActionId::OpenSaveFolder,
+        ShellActionId::OpenCapturePanel,
+        ShellActionId::OpenResults,
         ShellActionId::OpenExtensionSettings,
         ShellActionId::RetryPendingSaves,
         ShellActionId::DiscardPendingSaves,
         ShellActionId::Quit,
     ];
-    assert_eq!(ids.len(), 19);
+    assert_eq!(ids.len(), 21);
     assert!(ids.iter().all(|id| !id.as_str().is_empty()));
     assert_eq!(ShellActionId::OpenSettings.as_str(), "open-settings");
     assert_eq!(
@@ -43,6 +45,8 @@ fn shell_action_ids_are_stable_and_native_only() {
         Some(ExtensionIntentActionId::RecordingStartRegion)
     );
     assert_eq!(ShellActionId::RecordingPause.extension_intent(), None);
+    assert_eq!(ShellActionId::OpenCapturePanel.extension_intent(), None);
+    assert_eq!(ShellActionId::OpenResults.extension_intent(), None);
     assert_eq!(ShellActionId::Quit.extension_intent(), None);
 }
 

@@ -4,15 +4,16 @@
 
 use windows::{
     Win32::{
-        Foundation::{COLORREF, ERROR_CLASS_ALREADY_EXISTS, GetLastError, HINSTANCE, HWND},
-        Graphics::Gdi::{BLACK_BRUSH, GetStockObject, HBRUSH, UpdateWindow},
+        Foundation::{ERROR_CLASS_ALREADY_EXISTS, GetLastError, HINSTANCE, HWND},
+        Graphics::Gdi::UpdateWindow,
         System::LibraryLoader::GetModuleHandleW,
         UI::{
+            HiDpi::GetDpiForSystem,
             Input::KeyboardAndMouse::SetFocus,
             WindowsAndMessaging::{
-                CreateWindowExW, IDC_CROSS, LWA_ALPHA, LoadCursorW, RegisterClassW, SW_SHOW,
-                SetForegroundWindow, SetLayeredWindowAttributes, ShowWindow, WNDCLASSW,
-                WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+                CreateWindowExW, IDC_CROSS, LoadCursorW, RegisterClassW, SW_SHOW,
+                SetForegroundWindow, ShowWindow, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+                WS_POPUP,
             },
         },
     },
@@ -23,15 +24,21 @@ use super::{
     OVERLAY_CLASS_NAME, WindowsRegionOverlay, state::OverlayWindowState, values::wide_null,
     window_proc,
 };
-use crate::capture::{coordinates::PhysicalRect, screenshot::ScreenshotCaptureError};
+use crate::capture::{
+    coordinates::PhysicalRect,
+    screenshot::{CapturedScreenshotFrame, ScreenshotCaptureError},
+};
 
-const OVERLAY_ALPHA: u8 = 72;
+use super::super::preview::Preview;
 
 impl WindowsRegionOverlay {
-    pub(super) fn create(bounds: PhysicalRect) -> Result<Self, ScreenshotCaptureError> {
+    pub(super) fn create(frozen: CapturedScreenshotFrame) -> Result<Self, ScreenshotCaptureError> {
         let class_name = wide_null(OVERLAY_CLASS_NAME);
         let instance = register_overlay_class(&class_name)?;
-        let mut state = Box::new(OverlayWindowState::new(bounds));
+        let bounds = frozen.bounds;
+        // SAFETY: this reads the desktop DPI without retaining any resources.
+        let dpi = unsafe { GetDpiForSystem() };
+        let mut state = Box::new(OverlayWindowState::new(Preview::new(frozen, dpi)?));
         let window = create_overlay_window(bounds, instance, &class_name, state.as_mut())?;
         let overlay = Self {
             window,
@@ -51,7 +58,6 @@ fn register_overlay_class(class_name: &[u16]) -> Result<HINSTANCE, ScreenshotCap
     let class = WNDCLASSW {
         hInstance: instance,
         hCursor: cursor,
-        hbrBackground: HBRUSH(unsafe { GetStockObject(BLACK_BRUSH).0 }),
         lpfnWndProc: Some(window_proc),
         lpszClassName: PCWSTR(class_name.as_ptr()),
         ..WNDCLASSW::default()
@@ -79,7 +85,7 @@ fn create_overlay_window(
     // after the returned HWND is destroyed, including synchronous creation callbacks.
     let window = unsafe {
         CreateWindowExW(
-            WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
             PCWSTR(class_name.as_ptr()),
             PCWSTR(class_name.as_ptr()),
             WS_POPUP,
@@ -101,9 +107,6 @@ fn create_overlay_window(
 }
 
 fn configure_overlay_window(window: HWND) -> Result<(), ScreenshotCaptureError> {
-    // SAFETY: the caller has established RAII ownership before this first fallible call.
-    unsafe { SetLayeredWindowAttributes(window, COLORREF(0), OVERLAY_ALPHA, LWA_ALPHA) }
-        .map_err(|_| ScreenshotCaptureError::CaptureUnavailable)?;
     // SAFETY: HWND is valid and belongs to this thread.
     unsafe {
         let _ = ShowWindow(window, SW_SHOW);

@@ -153,3 +153,38 @@ fn native_captions_follow_the_selected_app_locale() -> Result<(), LocalizationEr
     );
     Ok(())
 }
+
+#[test]
+fn tray_notices_and_states_have_complete_labels_in_each_catalog() -> Result<(), LocalizationError> {
+    use crate::tray::{TrayNoticeKind, TrayRecordingStatus};
+    for descriptor in LOCALES {
+        let messages = bundle(&descriptor)?;
+        let copy = Localizer::new(&[descriptor.tag])?;
+        for kind in [
+            TrayNoticeKind::DestinationRequired,
+            TrayNoticeKind::SavedLocally,
+            TrayNoticeKind::WaitingForBrowser,
+            TrayNoticeKind::LocalSaveFailed,
+            TrayNoticeKind::ActionRejected,
+            TrayNoticeKind::ExtensionDisconnected,
+        ] {
+            let text = TrayText::Notice(kind);
+            assert!(render(&messages, text.id(), None).is_some());
+            assert!(copy.tray(text).encode_utf16().count() < 256);
+        }
+        for state in [
+            TrayRecordingStatus::Idle,
+            TrayRecordingStatus::Preparing,
+            TrayRecordingStatus::Recording,
+            TrayRecordingStatus::Paused,
+            TrayRecordingStatus::Finalizing,
+        ] {
+            let text = TrayText::Status(state);
+            assert!(render(&messages, text.id(), None).is_some());
+            let tip = copy.tray_tooltip(state);
+            assert!(tip.contains(&copy.tray(text)));
+            assert!(tip.encode_utf16().count() < 128);
+        }
+    }
+    Ok(())
+}

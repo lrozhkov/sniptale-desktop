@@ -92,6 +92,12 @@ pub(crate) enum AgentShutdownSignal {
 }
 
 #[cfg(any(windows, test))]
+pub(super) type RecoveryRequest = (
+    Box<crate::transfer::browser_delivery::RetainedDelivery>,
+    SyncSender<bool>,
+);
+
+#[cfg(any(windows, test))]
 pub(super) enum WorkerCommand {
     DesktopSettings {
         request: crate::tray::desktop::settings::SettingsRequest,
@@ -104,6 +110,7 @@ pub(super) enum WorkerCommand {
     },
     DesktopCapture {
         request: crate::tray::desktop::model::CaptureRequest,
+        sources: Option<desktop::dispatch::BoundSources>,
         result_sender: SyncSender<Result<(), crate::tray::desktop::model::DesktopError>>,
     },
     ApplyHotkeyPlan {
@@ -136,6 +143,7 @@ pub(super) enum WorkerCommand {
         job: Box<crate::assets::AssetJob>,
         result_sender: SyncSender<Result<(), crate::assets::AssetPublishServiceError>>,
     },
+    PublishManualSet(crate::recording::SetToken),
     PublishManualAsset {
         job_id: crate::assets::AssetJobId,
         source: Box<dyn crate::assets::FinalizedArtifactSource>,
@@ -144,8 +152,9 @@ pub(super) enum WorkerCommand {
     ChooseMediaDestination {
         request: Box<delivery::DesktopMediaDelivery>,
         local_saved: bool,
+        targeted_retry: bool,
     },
-    RecoverPendingAssets,
+    RecoverPendingAssets(Option<RecoveryRequest>),
     CaptureScreenshot {
         request: Box<crate::capture::ScreenshotCaptureRequest>,
         extension_controller_lease_id: Option<String>,

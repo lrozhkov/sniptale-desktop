@@ -2,9 +2,27 @@
 
 ## Project material
 
-`LICENSE` contains the MIT text copied from the Open Source Initiative template and then updated with the project copyright. `NOTICE` is the project attribution owner: Sniptale Desktop, Copyright (c) 2026 Lev Rozhkov. `Cargo.toml` declares `MIT`. `tooling/configs/qa/open-source.json` pins the source URL, template digest, final legal-file digests, project identity, and contribution policy.
+Sniptale Desktop uses `AGPL-3.0-or-later`. The [license](../../LICENSE) contains the [GNU text](https://www.gnu.org/licenses/agpl-3.0.txt) without changes. The [notice](../../NOTICE) identifies the copyright holder and keeps the full MIT notice for earlier releases. The [open-source policy](../../tooling/configs/qa/open-source.json) records the source, digests, project identity, and contribution policy.
+
+The license exception in `deny.toml` applies only to the current Desktop package and version. Update its exact version when you change the package version. [Release instructions](release.md) specify how to supply the source for each build.
 
 Source, documentation, Windows resources, installer definitions, and repository tooling are treated as project-authored unless a checked-in provenance entry states otherwise. Git history supports authorship but does not replace the legal files.
+
+## Optional composition input
+
+A Windows build can include the [offline profile](../architecture/adr/0010-background-rendering.md). Use Sniptale revision `f7dde23171aa16fce7d7b3ef8df702f1b7058fe2` with Node.js `v24.21.0` and esbuild `0.28.2`. Run these commands in a clean checkout of that revision of Sniptale.
+
+```bash
+npm ci
+npm run dependencies:normalize
+npm run build:desktop-render
+```
+
+Keep the complete `.tmp/desktop-render` directory with the corresponding Sniptale source. Include the manifest, dependency licenses and modified Mediabunny source materials in the [source distribution](release.md). The compositor uses no external fonts, models or effect assets. The Windows host uses system codecs. The packaged application does not need Node.js or npm.
+
+The [legal generator](../../tooling/release/legal/generate_dependency_licenses.py) checks the three license texts from the compositor manifest in `tooling/release/legal/compositor/`. The [notice bundle](../../THIRD_PARTY_NOTICES.md) and dependency inventory include this optional profile. The registry links identify the upstream packages. See the [notice](../../NOTICE) for the location of the Mediabunny changes.
+
+For this profile, set `SNIPTALE_RENDER_ENGINE` to the absolute path of that directory before you build Desktop. [The build script](../../build.rs) checks the exact length and SHA-256 digest of the manifest, HTML and JavaScript. An invalid input stops the build. Only the two verified web resources enter the executable. Leave the variable unset for a build without offline export. A project cannot change this choice.
 
 ## Dependency closure
 

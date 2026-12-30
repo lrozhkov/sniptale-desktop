@@ -4,6 +4,7 @@ mod control;
 mod control_flow;
 mod error;
 mod finalize;
+mod group;
 mod messages;
 mod progress_tick;
 mod source;
@@ -35,6 +36,7 @@ use crate::telemetry::{NoopRecordingTelemetrySource, RecordingTelemetrySource};
 pub(crate) struct RecordingLifecycleService<R, T = NoopRecordingTelemetrySource> {
     session: RecordingSession,
     transfer_store: RecordingTransferStore,
+    active_set: Option<super::transfer_store::ActiveSet>,
     runtime: R,
     telemetry: T,
     disk_space_probe: RecordingDiskSpaceProbe,
@@ -61,6 +63,7 @@ where
         Self {
             session: RecordingSession::default(),
             transfer_store,
+            active_set: None,
             runtime,
             telemetry,
             disk_space_probe: recording_volume_space,
@@ -87,6 +90,7 @@ impl<R> RecordingLifecycleService<R> {
         Self {
             session: RecordingSession::default(),
             transfer_store,
+            active_set: None,
             runtime,
             telemetry: NoopRecordingTelemetrySource,
             disk_space_probe,
@@ -117,6 +121,7 @@ where
         Self {
             session: RecordingSession::default(),
             transfer_store,
+            active_set: None,
             runtime,
             telemetry,
             disk_space_probe,
@@ -165,6 +170,7 @@ where
     T: RecordingTelemetrySource,
 {
     fn reset(&mut self) {
+        self.active_set = None;
         self.session = RecordingSession::default();
         self.timeline.reset();
         self.open_editor = None;

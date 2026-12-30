@@ -11,6 +11,7 @@ export type CaptureSettingsDraft = {
 export type DeliverySelection = { targetId: string | null; askAfterCapture: boolean };
 export type BrowserDelivery = DeliverySelection & { targets: { id: string; label: string }[] };
 export type SettingsSnapshot = {
+  buildLabel: string;
   selectedFolder: string | null; profileRevision: number; draft: CaptureSettingsDraft;
   microphones: { id: string | null; name: string; missing: boolean; available: boolean }[];
   delivery: BrowserDelivery;
@@ -38,7 +39,9 @@ function list(value: unknown): unknown[] {
 }
 export function parseSettingsSnapshot(raw: unknown): SettingsSnapshot {
   const value = object(raw);
-  keys(value, ['profileRevision', 'selectedFolder', 'draft', 'microphones', 'audioSources', 'delivery']);
+  keys(value, ['buildLabel', 'profileRevision', 'selectedFolder', 'draft', 'microphones', 'audioSources', 'delivery']);
+  const buildLabel = text(value.buildLabel);
+  if (!/^[a-z0-9. #·-]{1,128}$/.test(buildLabel)) throw new Error('Invalid build label');
   const delivery = object(value.delivery);
   keys(delivery, ['targets', 'targetId', 'askAfterCapture']);
   const draft = object(value.draft);
@@ -49,6 +52,7 @@ export function parseSettingsSnapshot(raw: unknown): SettingsSnapshot {
   const quality = choice(draft.videoQuality, ['low', 'medium', 'high', 'ultra']);
   const fps = choice(draft.videoFps, ['fps24', 'fps30', 'fps60']);
   return {
+    buildLabel,
     selectedFolder: value.selectedFolder === null ? null : text(value.selectedFolder),
     profileRevision: count(value.profileRevision),
     draft: {

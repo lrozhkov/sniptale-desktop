@@ -133,7 +133,11 @@ class ToolchainLockTests(unittest.TestCase):
                 elif mutation == "compiler-component":
                     lock["rust"]["components"][0]["url"] = "https://example.com/rust"
                 elif mutation == "exception-version":
-                    versions["securityExceptions"]["python"]["fixedVersion"] = "3.15.1"
+                    versions["securityExceptions"]["python"] = {
+                        "fixedVersion": "3.15.1",
+                        "advisory": "https://www.cve.org/CVERecord?id=CVE-2026-115557",
+                        "reason": "Historical Python security release",
+                    }
                 elif mutation == "python-package-hash":
                     lock["python"]["windows"]["sha256"] = "f" * 64
                 elif mutation == "python-package-source":

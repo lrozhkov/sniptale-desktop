@@ -41,7 +41,11 @@ if [[ " $plan " == *" scripts "* || " $plan " == *" full "* ]]; then
 fi
 if [[ " $plan " == *" scripts "* || " $plan " == *" ui "* ]]; then
   fast_args=()
-  if [[ "$mode" == full || " $plan " == *" dependencies "* ]]; then fast_args+=(--release); fi
+  if [[ "$mode" == full ]]; then
+    fast_args+=(--release)
+  elif [[ " $plan " == *" dependencies "* ]]; then
+    fast_args+=(--local-dependencies)
+  fi
   qa_step "fast source admission" tooling/qa/wrappers/fast.sh "${fast_args[@]}"
   qa_fail_if_any "fast source admission summary"
 fi

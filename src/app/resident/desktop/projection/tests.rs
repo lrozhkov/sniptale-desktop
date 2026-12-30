@@ -1,5 +1,7 @@
 use super::*;
-use crate::tray::desktop::model::{Availability, CaptureTargets, Permission};
+use crate::tray::desktop::model::{
+    Availability, CaptureTargets, ModeCapabilities, Permission, WindowSelection,
+};
 
 pub(crate) fn capabilities() -> CaptureCapabilities {
     let available = Availability {
@@ -7,14 +9,18 @@ pub(crate) fn capabilities() -> CaptureCapabilities {
         permission: Permission::NotRequired,
         source_available: true,
     };
-    CaptureCapabilities {
-        screenshot: available,
-        video: available,
+    let mode = |window_selection| ModeCapabilities {
+        availability: available,
         targets: CaptureTargets {
             region: available,
             display: available,
             window: available,
         },
+        window_selection,
+    };
+    CaptureCapabilities {
+        screenshot: mode(WindowSelection::Active),
+        video: mode(WindowSelection::List),
     }
 }
 
@@ -34,6 +40,7 @@ fn completion_requires_matching_successful_publication() -> Result<(), String> {
     projection.publication("foreign-job", true);
     assert_eq!(snapshot(&projection)?.phase, CapturePhase::Saving);
     projection.publication("job", false);
+    assert!(!projection.shows_saved("job"));
     assert_eq!(
         snapshot(&projection)?.outcome,
         Some(CaptureOutcome::SaveFailed)
@@ -41,6 +48,50 @@ fn completion_requires_matching_successful_publication() -> Result<(), String> {
     let failed = snapshot(&projection)?;
     projection.publication("job", true);
     assert_eq!(snapshot(&projection)?, failed);
+    Ok(())
+}
+
+#[test]
+fn only_the_current_confirmed_job_has_a_visible_receipt() -> Result<(), String> {
+    let projection = CaptureProjection::default();
+    projection.begin(
+        "first",
+        Some("job"),
+        CaptureKind::Screenshot,
+        CapturePhase::Saving,
+        None,
+    );
+    assert!(!projection.shows_saved("job"));
+    let open = |expected_epoch| {
+        super::super::dispatch::dispatch_capture_request(
+            crate::tray::desktop::model::CaptureRequest::OpenFolder { expected_epoch },
+            None,
+            &projection,
+            crate::tray::TrayRecordingStatus::Idle,
+            &mut crate::tray::NoopTrayCommandSource,
+        )
+    };
+    assert_eq!(
+        open(snapshot(&projection)?.operation_epoch),
+        Err(DesktopError::Rejected)
+    );
+    projection.publication("job", true);
+    assert!(projection.shows_saved("job"));
+    let epoch = snapshot(&projection)?.operation_epoch;
+    assert_eq!(projection.saved_job(epoch).as_deref(), Some("job"));
+    assert_eq!(projection.saved_job(epoch + 1), None);
+    assert_eq!(open(epoch + 1), Err(DesktopError::Rejected));
+    assert!(!projection.shows_saved("other"));
+    projection.begin(
+        "next",
+        Some("other"),
+        CaptureKind::Video,
+        CapturePhase::Starting,
+        None,
+    );
+    assert!(!projection.shows_saved("job"));
+    assert_eq!(projection.saved_job(epoch), None);
+    assert!(!projection.shows_saved("other"));
     Ok(())
 }
 
@@ -226,5 +277,52 @@ fn finalized_transfer_media_does_not_claim_durable_publication() -> Result<(), S
     assert_eq!(snapshot(&projection)?.outcome, None);
     projection.publication("unrelated-job", true);
     assert_eq!(snapshot(&projection)?.outcome, None);
+    Ok(())
+}
+
+#[test]
+fn set_receipt_requires_the_matching_saving_job() -> Result<(), String> {
+    use crate::tray::desktop::model::PublishedFiles;
+    let projection = CaptureProjection::default();
+    let report = PublishedFiles {
+        saved: 2,
+        total: 3,
+        interrupted: 0,
+    };
+    projection.begin(
+        "old",
+        Some("first"),
+        CaptureKind::Video,
+        CapturePhase::Saving,
+        Some("one"),
+    );
+    projection.begin(
+        "new",
+        Some("second"),
+        CaptureKind::Video,
+        CapturePhase::Saving,
+        Some("two"),
+    );
+    projection.set_publication("first", Some(report));
+    assert_eq!(snapshot(&projection)?.files, None);
+    projection.set_publication("second", Some(report));
+    let partial = snapshot(&projection)?;
+    assert_eq!(partial.files, Some(report));
+    assert_eq!(partial.outcome, Some(CaptureOutcome::Partial));
+    projection.set_publication("second", None);
+    assert_eq!(snapshot(&projection)?, partial);
+    projection.begin(
+        "last",
+        Some("third"),
+        CaptureKind::Video,
+        CapturePhase::Saving,
+        Some("three"),
+    );
+    assert_eq!(snapshot(&projection)?.files, None);
+    projection.set_publication("third", None);
+    assert_eq!(
+        snapshot(&projection)?.outcome,
+        Some(CaptureOutcome::SetFailed)
+    );
     Ok(())
 }

@@ -40,6 +40,26 @@ use super::{
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "type")]
 pub(crate) enum WireMessage {
+    #[serde(rename = "app.recording.set.offer")]
+    AppSetOffer(Box<super::recording_set::Envelope<super::recording_set::Offer>>),
+    #[serde(rename = "extension.recording.set.chunkRequest")]
+    ExtensionSetRequest(Box<super::recording_set::Envelope<super::recording_set::BlockRequest>>),
+    #[serde(rename = "app.recording.set.chunk")]
+    AppSetChunk(Box<super::recording_set::Envelope<super::recording_set::BlockPayload>>),
+    #[serde(rename = "extension.recording.set.ack")]
+    ExtensionSetAck(Box<super::recording_set::Envelope<super::recording_set::Ack>>),
+    #[serde(rename = "extension.recording.set.reject")]
+    ExtensionSetReject(Box<super::recording_set::Envelope<super::recording_set::Reject>>),
+    #[serde(rename = "app.recording.set.withdraw")]
+    AppSetWithdraw(Box<super::recording_set::Envelope<super::recording_set::Withdraw>>),
+    #[serde(rename = "extension.recording.set.history")]
+    ExtensionSetHistory(Box<super::recording_set::Envelope<super::recording_set::History>>),
+    #[serde(rename = "app.recording.set.history")]
+    AppSetHistory(Box<super::recording_set::Envelope<super::recording_set::History>>),
+    #[serde(rename = "extension.render.request")]
+    ExtensionRenderRequest(Box<super::render::ExtensionRenderRequestMessage>),
+    #[serde(rename = "app.render.reply")]
+    AppRenderReply(Box<super::render::AppRenderReplyMessage>),
     #[serde(rename = "extension.recording.events.manifest.request")]
     ExtensionRecordingEventsManifestRequest(Box<ExtensionRecordingEventsManifestRequestMessage>),
     #[serde(rename = "app.recording.events.manifest")]

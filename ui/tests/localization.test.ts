@@ -16,7 +16,25 @@ await test('the actual Fluent parser accepts both shipped catalogs and all web m
     const bundle = new FluentBundle(locale);
     assert.deepEqual(bundle.addResource(resource), []);
     const localizer = createLocalizer(catalogs, locale);
-    for (const key of keys(catalogs[locale])) assert.notEqual(localizer.t(key), key);
+    for (const key of keys(catalogs[locale])) {
+      if (key === 'web-set-cameras' || key === 'web-set-windows') {
+        const name = key === 'web-set-cameras' ? ['Cameras', 'Камеры'] : ['Windows', 'Окна'];
+        const result = localizer.t(key, {count:'2'}).replace(/[\u2068\u2069]/g, '');
+        assert.equal(result, locale === 'ru' ? `${name[1]} — 2` : `${name[0]} · 2`);
+      } else if (key === 'web-result-send-all') {
+        const label = localizer.t(key, {count:3}).replace(/[\u2068\u2069]/g, '');
+        assert.equal(label, locale === 'ru' ? 'Отправить все (3)' : 'Send all (3)');
+      } else if (key === 'web-result-count') {
+        const count = localizer.t(key, { current: 1, total: 3 }).replace(/[\u2068\u2069]/g, '');
+        assert.equal(count, locale === 'ru' ? '1 из 3' : '1 of 3');
+      } else if (['web-outcome-partial', 'web-set-interrupted', 'web-set-saved'].includes(key)) {
+        const summary = localizer.t(key, {saved:2, total:3});
+        assert.match(summary, /2/);
+        if (key !== 'web-set-saved') assert.match(summary, /3/);
+      } else {
+        assert.notEqual(localizer.t(key), key);
+      }
+    }
   }
 });
 await test('negotiation and missing translations preserve an independent English fallback', () => {

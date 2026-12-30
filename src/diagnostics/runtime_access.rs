@@ -115,6 +115,20 @@ pub(crate) const fn runtime_directory_access_repair_required(
 use super::windows as platform_access;
 
 #[cfg(windows)]
+pub(crate) fn private_runtime_directory(path: &std::path::Path) -> bool {
+    platform_runtime_directory_access_status(path) == RuntimeDirectoryAccessStatus::Protected
+}
+
+#[cfg(all(windows, test))]
+#[test]
+fn private_storage_requires_known_protected_access() -> std::io::Result<()> {
+    let root = tempfile::tempdir()?;
+    assert!(private_runtime_directory(root.path()));
+    assert!(!private_runtime_directory(&root.path().join("missing")));
+    Ok(())
+}
+
+#[cfg(windows)]
 fn platform_runtime_directory_access_status(
     path: &std::path::Path,
 ) -> RuntimeDirectoryAccessStatus {

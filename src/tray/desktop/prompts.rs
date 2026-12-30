@@ -22,7 +22,17 @@ pub(crate) enum PromptContent {
         local_saved: bool,
         targets: Vec<String>,
     },
+    ExportJob {
+        profile: String,
+    },
+    RestoreExport {
+        profile: String,
+    },
+    DiscardExport {
+        profile: String,
+    },
     QuitRecording,
+    DiscardRecording,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -94,8 +104,21 @@ impl PromptState {
             return false;
         };
         let limit = match &pending.view.content {
-            PromptContent::Connection { .. } | PromptContent::QuitRecording => 1,
-            PromptContent::Destination { targets, .. } => {
+            PromptContent::Connection { .. }
+            | PromptContent::ExportJob { .. }
+            | PromptContent::RestoreExport { .. }
+            | PromptContent::DiscardExport { .. }
+            | PromptContent::DiscardRecording
+            | PromptContent::QuitRecording => 1,
+            PromptContent::Destination {
+                local_saved,
+                targets,
+            } => {
+                // Choice 1 completes an existing local publication. A failed
+                // publication requires a browser choice or explicit deferral.
+                if reply.choice == 1 && !*local_saved {
+                    return false;
+                }
                 u8::try_from(targets.len() + 1).unwrap_or(0)
             }
         };
@@ -140,6 +163,40 @@ impl PromptState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn failed_local_publication_cannot_accept_a_local_completion()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let state = PromptState::default();
+        for local_saved in [false, true] {
+            let receiver = state
+                .begin(
+                    PromptContent::Destination {
+                        local_saved,
+                        targets: vec!["Browser".to_owned()],
+                    },
+                    Duration::from_secs(30),
+                )
+                .ok_or("begin")?;
+            let generation = state.snapshot().ok_or("snapshot")?.generation;
+            assert_eq!(
+                state.reply(PromptReply {
+                    generation,
+                    choice: 1
+                }),
+                local_saved
+            );
+            if !local_saved {
+                assert!(state.reply(PromptReply {
+                    generation,
+                    choice: 2
+                }));
+            }
+            assert_eq!(receiver.try_recv()?, if local_saved { 1 } else { 2 });
+            state.end();
+        }
+        Ok(())
+    }
+
     #[test]
     fn dismissal_preserves_cancel_and_destination_choices_are_bounded()
     -> Result<(), Box<dyn std::error::Error>> {
@@ -215,7 +272,7 @@ mod tests {
         assert_eq!(first.try_recv()?, 0);
         state.end();
         let expired = state
-            .begin(PromptContent::QuitRecording, Duration::ZERO)
+            .begin(PromptContent::DiscardRecording, Duration::ZERO)
             .ok_or("begin")?;
         let next = state.snapshot().ok_or("snapshot")?.generation;
         assert!(!state.reply(PromptReply {
@@ -228,6 +285,51 @@ mod tests {
         }));
         state.end();
         assert!(expired.recv().is_err());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+    #[test]
+    fn only_a_current_explicit_response_approves_an_export()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let state = PromptState::default();
+        for content in [
+            PromptContent::ExportJob {
+                profile: "Test".to_owned(),
+            },
+            PromptContent::RestoreExport {
+                profile: "Test".to_owned(),
+            },
+            PromptContent::DiscardExport {
+                profile: "Test".to_owned(),
+            },
+        ] {
+            let receiver = state
+                .begin(content, Duration::from_secs(30))
+                .ok_or("prompt")?;
+            let generation = state.snapshot().ok_or("view")?.generation;
+            assert!(!state.reply(PromptReply {
+                generation: generation - 1,
+                choice: 1
+            }));
+            assert!(!state.reply(PromptReply {
+                generation,
+                choice: 2
+            }));
+            assert!(state.reply(PromptReply {
+                generation,
+                choice: 1
+            }));
+            assert_eq!(receiver.try_recv()?, 1);
+            assert!(!state.reply(PromptReply {
+                generation,
+                choice: 1
+            }));
+            state.end();
+        }
         Ok(())
     }
 }

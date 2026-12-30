@@ -1019,6 +1019,8 @@ fn pending_screenshot_transfer() -> PendingScreenshotTransfer {
         chunk_count: 2,
         open_editor: true,
         captured_at_epoch_ms: 2_000,
+        review_rejected: false,
+        review: None,
     }
 }
 

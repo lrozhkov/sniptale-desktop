@@ -16,7 +16,7 @@ Tool installation does not build the application or start a VM. QA wrappers and 
 
 The version catalog owns the minimum release age. Ordinary stable updates require seven complete days since publication.
 
-A younger release requires a reviewed `securityExceptions` entry naming the exact fixed version, an advisory or CVE URL, and the vulnerability reason. The Python exception records the confirmed compromised-CA and tarfile fixes.
+A younger release requires a reviewed `securityExceptions` entry naming the exact fixed version, an advisory or CVE URL, and the vulnerability reason.
 
 This rule applies to managed Rust, Cargo lockfile packages, the locked Python/npm checker dependency graphs, QA tools, WiX, SDK packages, Python, and GitHub Actions.
 
@@ -73,12 +73,28 @@ Local validation reads only the checksum-verified official Renovate configuratio
 
 Hosted updates require the Renovate GitHub App to be enabled for this repository and the configuration to reach the default branch. A local daily audit is scheduled for 10:00 Europe/Moscow. It runs only `environment-audit.sh` and reports actionable changes or source failures.
 
+## Temporary risk decisions for development tools
+
+The `acceptedToolRisks` list in [the central registry](../../tooling/configs/qa/exception-registry.json) owns the temporary Python decision. The entry identifies the owner, reason, risk, evidence, exact version, two advisories, UTC deadline, removal conditions, and required action. This decision cannot authorize an early update or suppress an analyzer finding.
+
+A scoped checkpoint selects `fast.sh --local-dependencies` for dependency changes and changes to the audit or its registry. This mode calls `environment-audit.sh --local-dependencies`. Closeout repeats this audit when it reuses a matching checkpoint for that scope. No manual approval step is necessary.
+
+Each audit checks the catalog and both locked Python packages. It resolves the upstream release tag and queries OSV for that commit. It compares the complete records by SHA-256 after sorting JSON object keys. It also checks the stable branch and publication date in the [Python release list](https://www.python.org/api/v2/downloads/release/).
+
+The audit log keeps each `VULNERABLE` line and shows the registered decision separately. The development report in `.tmp/qa/environment-audit-local.json` uses `pass-with-accepted-risks` only for the exact registered findings. All other findings block the check. Missing or changed evidence, a new patch, or the UTC deadline also blocks admission. The decision never renews automatically.
+
+Every checkpoint verifies the registry format, the fixed deadline, and the pins. Outside an audit, an expired decision produces a warning. A task outside the audit scope cannot use the decision.
+
+The direct audit, daily audit, `fast.sh --release`, and `checkpoint.sh --full` remain strict. Their report in `.tmp/qa/environment-audit.json` identifies registered findings and still fails for them. Alpha packaging requires a strict audit record. Publication runs a fresh direct audit.
+
+When a patch appears, check the fixes and apply the existing update policy. Update the catalog and the lock together. Remove the obsolete entry and leave `acceptedToolRisks` empty. Run `tooling/qa/wrappers/environment-audit.sh` to verify the result.
+
 ## Development and release scopes
 
 `tooling/qa/runtime/repository.py` owns path selection. `python3 -m tooling.qa.runtime.cli plan` prints the selected families without running checks. PR CI supplies its exact base commit through `SNIPTALE_QA_BASE`. The selector includes committed PR changes and local changes. Missing or malformed bases fail closed. Empty scopes and unknown paths select all families.
 
 - Ordinary Markdown changes require documentation and mandatory static guardrails. Agent instructions and skill files also require harness and source checks.
-- Web changes add the shared UI build, contracts, and browser tests. They require no Rust build or VM.
+- Web changes add the shared UI build, contracts, and [browser checks](../../ui/README.md#check-the-frontend). They require no Rust build or VM.
 - Executable tooling changes add source linting and harness proof. Release-script changes require no application compilation.
 - Rust changes add formatting, Windows-target compilation, Clippy, and owner tests.
 - Dependency, QA-policy, workflow, and unknown changes select all families. Dependency changes also require a fresh environment audit.
@@ -152,7 +168,7 @@ CodeQL warnings and errors block release unless an exact reviewed tool-noise ent
 
 ## Tool-noise and technical debt
 
-`tooling/configs/qa/exception-registry.json` remains the central registry. Its `exceptions` list owns existing architectural exceptions. Its `technicalDebt` list owns exact analyzer findings. Do not copy the same finding into another baseline.
+`tooling/configs/qa/exception-registry.json` remains the central registry. Its `exceptions` list owns existing architectural exceptions. Its `technicalDebt` list owns exact analyzer findings. Keep [temporary tool decisions](#temporary-risk-decisions-for-development-tools) separate. Do not copy the same finding into another baseline.
 
 Every analyzer record requires:
 

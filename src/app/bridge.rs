@@ -5,6 +5,8 @@ mod attachments;
 mod error;
 #[cfg(any(not(windows), test))]
 mod local;
+#[cfg(any(windows, test))]
+mod recording_set;
 mod runtime;
 #[cfg(any(windows, test))]
 pub(crate) mod session;

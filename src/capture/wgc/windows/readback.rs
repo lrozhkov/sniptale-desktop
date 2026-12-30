@@ -5,7 +5,12 @@ mod recording;
 
 use super::super::super::screenshot::{ScreenshotCaptureError, validate_raw_frame_bounds};
 use super::super::recording_owner::{
-    FRAME_POLL_FAILURE_LIMIT, FramePollRecovery, is_empty_frame_poll_hresult,
+    FRAME_POLL_FAILURE_LIMIT, FramePollRecovery, RecordingBorder, RecordingBorderCheck,
+    ScreenshotBorderCheck, is_empty_frame_poll_hresult,
+};
+use crate::capture::{
+    coordinates::PhysicalRect,
+    wgc::window::{packed_window, video_frame},
 };
 pub(super) use recording::RecordingFrameReadError;
 use std::{ptr, thread, time::Duration};
@@ -13,7 +18,8 @@ use windows::{
     Graphics::{
         Capture::{
             Direct3D11CaptureFramePool, GraphicsCaptureAccess, GraphicsCaptureAccessKind,
-            GraphicsCaptureItem, GraphicsCaptureSession,
+            GraphicsCaptureItem, GraphicsCaptureSession, IGraphicsCaptureAccessStatics,
+            IGraphicsCaptureSession3,
         },
         DirectX::{
             Direct3D11::{IDirect3DDevice, IDirect3DSurface},
@@ -23,7 +29,7 @@ use windows::{
     },
     Security::Authorization::AppCapabilityAccess::AppCapabilityAccessStatus,
     Win32::{
-        Foundation::HMODULE,
+        Foundation::{E_NOINTERFACE, HMODULE, REGDB_E_CLASSNOTREG},
         Graphics::{
             Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0},
             Direct3D11::{
@@ -41,7 +47,7 @@ use windows::{
             CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
         },
     },
-    core::Interface,
+    core::{HRESULT, Interface, factory},
 };
 const FRAME_WAIT_INTERVAL: Duration = Duration::from_millis(25);
 
@@ -103,21 +109,59 @@ pub(super) fn capture_item_frame(
     device: &D3dDevice,
     item: &GraphicsCaptureItem,
     include_cursor: bool,
+    window: Option<super::PreparedWindow>,
 ) -> Result<ReadbackFrame, ScreenshotCaptureError> {
-    let mut session = CaptureSession::start(device, item, 1, false, include_cursor)?;
+    let mut session = CaptureSession::start(device, item, 1, None, include_cursor, window)?;
     session.next_frame(device)
 }
-pub(super) fn request_borderless_access() -> bool {
-    GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)
-        .and_then(|request| request.join())
-        .is_ok_and(|status| status == AppCapabilityAccessStatus::Allowed)
+
+fn api_present<T>(probe: windows::core::Result<T>, absent: HRESULT) -> Option<bool> {
+    match probe {
+        Ok(_) => Some(true),
+        Err(error) if error.code() == absent => Some(false),
+        Err(_) => None,
+    }
 }
+
+fn border_apis(session: &GraphicsCaptureSession) -> Option<(bool, bool)> {
+    // Test the actual factory and session. A denied or failed access request
+    // is never a capability probe.
+    let access = factory::<GraphicsCaptureAccess, IGraphicsCaptureAccessStatics>();
+    let control = session.cast::<IGraphicsCaptureSession3>();
+    Some((
+        api_present(access, REGDB_E_CLASSNOTREG)?,
+        api_present(control, E_NOINTERFACE)?,
+    ))
+}
+
+#[test]
+fn only_the_exact_absence_error_for_each_border_api_permits_legacy_capture() {
+    use windows::Win32::Foundation::E_ACCESSDENIED;
+    for (absent, wrong) in [
+        (REGDB_E_CLASSNOTREG, E_NOINTERFACE),
+        (E_NOINTERFACE, REGDB_E_CLASSNOTREG),
+    ] {
+        let probe = |code| api_present::<()>(Err(windows::core::Error::from_hresult(code)), absent);
+        assert_eq!(api_present(Ok(()), absent), Some(true));
+        assert_eq!(probe(absent), Some(false));
+        assert_eq!(probe(wrong), None);
+        assert_eq!(probe(E_ACCESSDENIED), None);
+    }
+}
+
+pub(super) fn request_borderless_access() -> Option<bool> {
+    let request =
+        GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless).ok()?;
+    Some(request.join().ok()? == AppCapabilityAccessStatus::Allowed)
+}
+
 #[derive(Debug)]
 pub(super) struct CaptureSession {
     pool: Direct3D11CaptureFramePool,
     session: GraphicsCaptureSession,
     // Keep the selected source alive until the session and pool have been closed.
     _item: GraphicsCaptureItem,
+    window: Option<super::PreparedWindow>,
     poll_recovery: FramePollRecovery,
 }
 impl CaptureSession {
@@ -125,8 +169,9 @@ impl CaptureSession {
         device: &D3dDevice,
         item: &GraphicsCaptureItem,
         buffer_count: i32,
-        borderless_requested: bool,
+        recording: Option<&mut RecordingBorderCheck>,
         include_cursor: bool,
+        window: Option<super::PreparedWindow>,
     ) -> Result<Self, ScreenshotCaptureError> {
         let size = item
             .Size()
@@ -148,13 +193,28 @@ impl CaptureSession {
             pool,
             session,
             _item: item.clone(),
+            window,
             poll_recovery: FramePollRecovery::default(),
         };
         capture_session
             .session
             .SetIsCursorCaptureEnabled(include_cursor)
             .map_err(|_| ScreenshotCaptureError::CaptureUnavailable)?;
-        if borderless_requested {
+        let border = border_apis(&capture_session.session);
+        if recording.is_none() {
+            // The Windows capture session starts with the normal border. If
+            // optional border control fails, keep that supported capture path.
+            static STILL: std::sync::LazyLock<ScreenshotBorderCheck> =
+                std::sync::LazyLock::new(ScreenshotBorderCheck::default);
+            if STILL.allowed(border, request_borderless_access) {
+                let _ = capture_session.session.SetIsBorderRequired(false);
+            }
+        } else if let Some(check) = recording
+            && check
+                .resolve(border, request_borderless_access)
+                .ok_or(ScreenshotCaptureError::CaptureUnavailable)?
+                == RecordingBorder::Suppressed
+        {
             capture_session
                 .session
                 .SetIsBorderRequired(false)
@@ -185,6 +245,13 @@ impl CaptureSession {
             {
                 return Ok(frame);
             }
+            if self
+                .window
+                .as_ref()
+                .is_some_and(super::PreparedWindow::ending)
+            {
+                return Err(ScreenshotCaptureError::InvalidFrame);
+            }
             thread::sleep(FRAME_WAIT_INTERVAL);
         }
         Err(ScreenshotCaptureError::CaptureUnavailable)
@@ -201,6 +268,7 @@ impl Drop for CaptureSession {
 fn readback_texture(
     device: &D3dDevice,
     texture: &ID3D11Texture2D,
+    region: Option<PhysicalRect>,
 ) -> Result<ReadbackFrame, ScreenshotCaptureError> {
     let mut desc = D3D11_TEXTURE2D_DESC::default();
     // SAFETY: desc is a valid out-parameter and texture is a live D3D11 texture.
@@ -261,7 +329,7 @@ fn readback_texture(
         )
     }
     .map_err(|_| ScreenshotCaptureError::CaptureUnavailable)?;
-    let result = copy_mapped_frame(desc.Width, desc.Height, mapped);
+    let result = copy_mapped_frame(desc.Width, desc.Height, mapped, region);
     // SAFETY: target was successfully mapped above and must be unmapped exactly once.
     unsafe { context.Unmap(&target, 0) };
     result
@@ -271,6 +339,7 @@ fn copy_mapped_frame(
     width: u32,
     height: u32,
     mapped: D3D11_MAPPED_SUBRESOURCE,
+    region: Option<PhysicalRect>,
 ) -> Result<ReadbackFrame, ScreenshotCaptureError> {
     let stride = mapped.RowPitch;
     validate_raw_frame_bounds(width, height, stride)?;
@@ -284,6 +353,32 @@ fn copy_mapped_frame(
         .ok_or(ScreenshotCaptureError::CaptureUnavailable)?;
     if mapped.pData.is_null() {
         return Err(ScreenshotCaptureError::CaptureUnavailable);
+    }
+    if let Some(region) = region {
+        let frame = video_frame(region).ok_or(ScreenshotCaptureError::InvalidFrame)?;
+        let pitch = frame
+            .width
+            .checked_mul(4)
+            .ok_or(ScreenshotCaptureError::InvalidFrame)?;
+        validate_raw_frame_bounds(frame.width, frame.height, pitch)?;
+        let bgra_pixels = packed_window((width, height), stride, region, |span| {
+            if span.end > byte_len {
+                return None;
+            }
+            // SAFETY: the live staging map covers byte_len bytes. The region and row pitch
+            // restrict each slice to the image reported by ContentSize, before Unmap.
+            Some(unsafe {
+                std::slice::from_raw_parts(mapped.pData.cast::<u8>().add(span.start), span.len())
+            })
+        })
+        .ok_or(ScreenshotCaptureError::InvalidFrame)?;
+        return Ok(ReadbackFrame {
+            width: frame.width,
+            height: frame.height,
+            stride: pitch,
+            bgra_pixels,
+            system_relative_time_100ns: 0,
+        });
     }
     // SAFETY: D3D11 Map returned pData for at least RowPitch * height bytes until Unmap.
     let bytes = unsafe { std::slice::from_raw_parts(mapped.pData.cast::<u8>(), byte_len) };

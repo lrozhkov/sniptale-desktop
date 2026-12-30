@@ -1,6 +1,10 @@
 //! Recording transfer cache side effects for reconnect, chunk, ack, and reject.
+mod group;
 mod lifecycle;
 mod maintenance;
+pub(crate) use group::{
+    ActiveSet, LocalSet, SetChoice, SetOffer, SetReader, SetReview, SetStage, SetToken,
+};
 #[cfg(any(windows, test))]
 mod manual;
 mod protection;

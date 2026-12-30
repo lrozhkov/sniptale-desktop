@@ -27,12 +27,15 @@ RUNTIME_DEPENDENCY_JUSTIFICATIONS = {
     "fluent-langneg": "tray-owned language negotiation over typed application preferences and embedded locale tags",
     "unic-langid": "typed BCP 47 tags for tray UI language selection; no external resource loading",
     "hmac": "IPC pipe authentication MAC",
+    "png": "capture-owned bounded decoding of protected screenshots for clipboard bitmaps and PNG previews",
     "serde": "typed protocol/settings/install/diagnostics parsing",
     "serde_json": "typed JSON parser/serializer at owner boundaries",
     "sha2": "IPC, transfer, release, and artifact hash contracts",
     "tracing": "structured logging with redaction guardrails",
     "tracing-subscriber": "logging runtime setup and JSON formatting",
+    "webview2-com": "recording-owned WebView2 COM events for the offline profile in ADR 0010 with no Tauri commands or host objects",
     "windows": "owner-local Windows FFI adapters; features are explicitly enumerated",
+    "windows-core": "recording-owned IMFSourceReaderCallback implementation for selected cameras through the pinned Windows COM bindings",
 }
 
 HIGH_RISK_DEPENDENCIES = {
@@ -42,7 +45,9 @@ HIGH_RISK_DEPENDENCIES = {
     "getrandom": "entropy",
     "hmac": "IPC authentication crypto",
     "sha2": "hashing",
+    "webview2-com": "Windows COM and embedded browser isolation",
     "windows": "Windows FFI",
+    "windows-core": "Windows COM callback and sample lifetime",
 }
 
 DISALLOWED_RUNTIME_DEPENDENCIES = {

@@ -1,0 +1,17 @@
+{
+  "identifier": "capture-result",
+  "description": "Open the protected result and perform explicit screenshot actions",
+  "local": true,
+  "windows": ["capture-result"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-desktop-preferences-snapshot",
+    "allow-desktop-result-snapshot",
+    "allow-desktop-result-preview",
+    "allow-desktop-result-copy",
+    "allow-desktop-result-action",
+    "allow-desktop-result-close",
+    "allow-desktop-result-expand"
+  ]
+}

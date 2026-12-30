@@ -771,17 +771,20 @@ function Assert-SupportModeOutput($Exe, $TimeoutMs) {
   Assert-ContainsNumber -Values @($version.protocolVersion) -Expected 2 -Description "version-json protocolVersion"
   Assert-ContainsNumber -Values @($version.settingsSchemaVersion) -Expected 1 -Description "version-json settingsSchemaVersion"
   Assert-ContainsNumber -Values @($version.appCacheSchemaVersion) -Expected 1 -Description "version-json appCacheSchemaVersion"
-  if (-not $version.appVersion) {
-    throw "version-json appVersion is missing"
+  if ($version.appVersion -cne $ProductVersion -or $version.installerVersion -cne $ProductVersion) {
+    throw "version-json product or installer version differs from the MSI"
   }
-  if (-not $version.installerVersion) {
-    throw "version-json installerVersion is missing"
+  if (-not $version.build.label -or -not $version.build.stage) {
+    throw "version-json build identity is missing"
   }
   if (-not $version.nativeHostManifestVersion) {
     throw "version-json nativeHostManifestVersion is missing"
   }
 
   $doctor = Invoke-NativeAgentJsonMode -Exe $Exe -Flag "--doctor-json" -ExpectedMode "doctor-json" -TimeoutMs $TimeoutMs
+  if ($doctor.build.label -cne $version.build.label -or $doctor.build.sha -cne $version.build.sha) {
+    throw "version and doctor describe different builds"
+  }
   if ($doctor.status -notin @("pass", "fail")) {
     throw "doctor-json status mismatch: $($doctor.status)"
   }
@@ -909,14 +912,11 @@ try {
   Import-VsDevEnvironment
   $wixUiExtension = Ensure-WixUiExtension $Wix
 
-  if (-not $ProductVersion) {
-    $cargoToml = Get-Content "Cargo.toml" -Raw
-    $versionMatch = [regex]::Match($cargoToml, '(?m)^version = "([^"]+)"')
-    if (-not $versionMatch.Success) {
-      throw "Could not determine package version from Cargo.toml"
-    }
-    $ProductVersion = $versionMatch.Groups[1].Value
+  $declaredVersion = & python tooling/release/windows/product_version.py
+  if ($LASTEXITCODE -ne 0 -or ($ProductVersion -and $ProductVersion -cne $declaredVersion)) {
+    throw "MSI ProductVersion must match Cargo.toml"
   }
+  $ProductVersion = $declaredVersion
 
   Invoke-Step "stop native agent processes" {
     Stop-NativeAgentProcess

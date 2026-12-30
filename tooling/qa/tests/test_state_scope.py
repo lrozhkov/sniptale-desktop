@@ -40,7 +40,16 @@ class ScopeTests(unittest.TestCase):
             ".config/nextest.toml",
         ):
             self.assertIn("full", repository.check_plan([path]))
-        self.assertIn("dependencies", repository.check_plan(["Cargo.lock"]))
+        for path in (
+            "Cargo.lock",
+            "tooling/configs/qa/exception-registry.json",
+            "tooling/configs/qa/environment-audit.json",
+            "tooling/qa/runtime/tool_risks.py",
+            "tooling/qa/runtime/advisories.py",
+            "tooling/qa/runtime/environment_audit.py",
+            "tooling/qa/wrappers/environment-audit.sh",
+        ):
+            self.assertIn("dependencies", repository.check_plan([path]))
         self.assertEqual(set(repository.check_plan(["README.md", "ui/src/App.tsx"])), {"docs", "ui"})
         self.assertIn("full", repository.check_plan(["README.md"], full=True))
         self.assertEqual(repository.harness_targets([]), [])

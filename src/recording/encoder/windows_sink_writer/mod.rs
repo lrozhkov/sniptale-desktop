@@ -47,7 +47,7 @@ pub(crate) struct WindowsMp4SinkWriter {
     owners: EncoderRuntimeOwners<IMFSinkWriter, MediaFoundationRuntime, SinkWriterApartment>,
     plan: Mp4SinkWriterPlan,
     pub(crate) video_stream_index: u32,
-    pub(crate) audio_stream_index: u32,
+    audio_stream_index: Option<u32>,
     finalized: bool,
 }
 
@@ -61,10 +61,16 @@ impl WindowsMp4SinkWriter {
         let runtime = MediaFoundationRuntime::startup().map_err(to_error)?;
         let writer = create_sink_writer(&output_path)?;
         let video_stream_index = media_types::add_h264_stream(&writer, &plan.video)?;
-        let audio_stream_index = media_types::add_aac_stream(&writer, &plan.audio)?;
+        let audio_stream_index = plan
+            .audio
+            .as_ref()
+            .map(|audio| media_types::add_aac_stream(&writer, audio))
+            .transpose()?;
         media_types::set_rgb32_input_type(&writer, video_stream_index, &plan.video)?;
-        media_types::set_pcm_input_type(&writer, audio_stream_index, &plan.audio)?;
-        // SAFETY: the sink writer has both target streams and input media types configured. The
+        if let Some((index, audio)) = audio_stream_index.zip(plan.audio.as_ref()) {
+            media_types::set_pcm_input_type(&writer, index, audio)?;
+        }
+        // SAFETY: the sink writer has an input type for each requested stream. The
         // writer COM object remains owned by this RAII adapter until explicit finalize or drop.
         unsafe { writer.BeginWriting() }.map_err(to_error)?;
         Ok(Self {
@@ -100,7 +106,11 @@ impl WindowsMp4SinkWriter {
         &mut self,
         sample: PcmAudioSample<'_>,
     ) -> Result<(), Mp4SinkWriterError> {
-        sample_buffers::validate_pcm_audio_bytes(&self.plan.audio, sample)?;
+        let (index, audio) = self
+            .audio_stream_index
+            .zip(self.plan.audio.as_ref())
+            .ok_or(Mp4SinkWriterError::InvalidCodecValue)?;
+        sample_buffers::validate_pcm_audio_bytes(audio, sample)?;
         let media_sample = sample_buffers::media_sample_from_bytes(
             sample.bytes,
             sample.timestamp_100ns,
@@ -108,12 +118,7 @@ impl WindowsMp4SinkWriter {
         )?;
         // SAFETY: stream_index came from this writer's AAC stream. The sample buffer was created
         // by this adapter and validated against the configured audio stream plan.
-        unsafe {
-            self.owners
-                .writer()
-                .WriteSample(self.audio_stream_index, &media_sample)
-        }
-        .map_err(to_error)
+        unsafe { self.owners.writer().WriteSample(index, &media_sample) }.map_err(to_error)
     }
 
     pub(crate) fn finalize(&mut self) -> Result<(), Mp4SinkWriterError> {

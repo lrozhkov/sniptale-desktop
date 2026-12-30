@@ -75,8 +75,9 @@ pub(in crate::app::resident) fn run_telemetry_worker(
                 | WorkerCommand::ControlObservedRecording { .. }
                 | WorkerCommand::ControlActiveRecording { .. }
                 | WorkerCommand::PrepareManualAsset { .. }
+                | WorkerCommand::PublishManualSet(_)
                 | WorkerCommand::PublishManualAsset { .. }
-                | WorkerCommand::RecoverPendingAssets
+                | WorkerCommand::RecoverPendingAssets(_)
                 | WorkerCommand::ChooseMediaDestination { .. },
             ) => {}
             #[cfg(test)]

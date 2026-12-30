@@ -2,6 +2,70 @@
 
 pub(super) const FRAME_POLL_FAILURE_LIMIT: usize = 40;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum RecordingBorder {
+    System,
+    Suppressed,
+}
+
+/// Still images can always keep the normal system indicator. Never ask a
+/// second time after denial, and never cache a positive permission decision.
+#[derive(Debug, Default)]
+pub(super) struct ScreenshotBorderCheck(std::sync::atomic::AtomicBool);
+
+impl ScreenshotBorderCheck {
+    pub(super) fn allowed(
+        &self,
+        apis: Option<(bool, bool)>,
+        request: impl FnOnce() -> Option<bool>,
+    ) -> bool {
+        use std::sync::atomic::Ordering;
+        if apis != Some((true, true)) || self.0.load(Ordering::Acquire) {
+            return false;
+        }
+        match request() {
+            Some(true) => true,
+            Some(false) => {
+                self.0.store(true, Ordering::Release);
+                false
+            }
+            None => false,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub(super) struct RecordingBorderCheck {
+    selected: Option<RecordingBorder>,
+}
+
+impl RecordingBorderCheck {
+    pub(super) fn show_window_marks(&self) -> bool {
+        self.selected == Some(RecordingBorder::Suppressed)
+    }
+
+    pub(super) fn resolve(
+        &mut self,
+        apis: Option<(bool, bool)>,
+        request: impl FnOnce() -> Option<bool>,
+    ) -> Option<RecordingBorder> {
+        // All targets of one recording must agree. Request permission only once.
+        let mode = match apis? {
+            (false, false) => RecordingBorder::System,
+            (true, true) => RecordingBorder::Suppressed,
+            _ => return None,
+        };
+        if let Some(previous) = self.selected {
+            return (previous == mode).then_some(previous);
+        }
+        if mode == RecordingBorder::Suppressed && !request()? {
+            return None;
+        }
+        self.selected = Some(mode);
+        self.selected
+    }
+}
+
 // windows-core 0.62 projects a successful nullable WinRT interface as Error::empty (code 0).
 // Preserve the older E_POINTER empty-pool representation without hiding actual device failures.
 pub(super) const fn is_empty_frame_poll_hresult(code: i32) -> bool {
@@ -85,6 +149,112 @@ mod tests {
     use std::{cell::RefCell, rc::Rc};
 
     use super::*;
+
+    #[test]
+    fn screenshots_only_request_borderless_on_supported_and_permitted_sessions() {
+        let gate = ScreenshotBorderCheck::default();
+        let mut requested = false;
+        for probe in [
+            None,
+            Some((false, false)),
+            Some((false, true)),
+            Some((true, false)),
+        ] {
+            assert!(!gate.allowed(probe, || {
+                requested = true;
+                Some(true)
+            }));
+        }
+        assert!(!requested);
+        let api = Some((true, true));
+        assert!(!gate.allowed(api, || None));
+        assert!(gate.allowed(api, || Some(true)));
+        assert!(!gate.allowed(api, || Some(false)));
+        assert!(!gate.allowed(api, || {
+            requested = true;
+            Some(true)
+        }));
+        assert!(!requested);
+    }
+
+    #[test]
+    fn only_a_confirmed_borderless_session_admits_window_marks() {
+        for (apis, answer, expected) in [
+            (None, Some(true), false),
+            (Some((true, false)), Some(true), false),
+            (Some((false, false)), Some(true), false),
+            (Some((true, true)), None, false),
+            (Some((true, true)), Some(false), false),
+            (Some((true, true)), Some(true), true),
+        ] {
+            let mut border = RecordingBorderCheck::default();
+            assert!(!border.show_window_marks());
+            let _ = border.resolve(apis, || answer);
+            assert_eq!(border.show_window_marks(), expected);
+        }
+    }
+
+    #[test]
+    fn recording_keeps_system_border_when_both_borderless_apis_are_absent() {
+        let mut requested = false;
+        let border = RecordingBorderCheck::default().resolve(Some((false, false)), || {
+            requested = true;
+            None
+        });
+        assert_eq!(border, Some(RecordingBorder::System));
+        assert!(!requested);
+    }
+
+    #[test]
+    fn recording_rejects_partial_or_unknown_border_support_without_requesting_access() {
+        for apis in [None, Some((true, false)), Some((false, true))] {
+            let mut requested = false;
+            let border = RecordingBorderCheck::default().resolve(apis, || {
+                requested = true;
+                Some(true)
+            });
+            assert_eq!(border, None);
+            assert!(!requested);
+        }
+    }
+
+    #[test]
+    fn recording_does_not_fall_back_on_borderless_refusal_or_error() {
+        let present = Some((true, true));
+        assert_eq!(
+            RecordingBorderCheck::default().resolve(present, || Some(false)),
+            None
+        );
+        assert_eq!(
+            RecordingBorderCheck::default().resolve(present, || None),
+            None
+        );
+    }
+
+    #[test]
+    fn recording_checks_each_target_but_requests_borderless_access_once() {
+        let present = Some((true, true));
+        let absent = Some((false, false));
+        let mut check = RecordingBorderCheck::default();
+        let mut calls = 0;
+        for apis in [present, present, absent, None] {
+            let decision = check.resolve(apis, || {
+                calls += 1;
+                Some(true)
+            });
+            assert_eq!(
+                decision,
+                (apis == present).then_some(RecordingBorder::Suppressed)
+            );
+        }
+        assert_eq!(calls, 1);
+        let mut legacy = RecordingBorderCheck::default();
+        assert_eq!(
+            legacy.resolve(absent, || None),
+            Some(RecordingBorder::System)
+        );
+        assert_eq!(legacy.resolve(present, || Some(true)), None);
+    }
 
     #[derive(Debug)]
     struct DropProbe {

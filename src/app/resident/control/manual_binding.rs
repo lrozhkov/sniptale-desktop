@@ -44,6 +44,9 @@ pub(crate) fn bind_manual_recording(
         return Err(ManualOperationBindError::StaleEpoch);
     }
     let request = RecordingStartRequest {
+        window: None,
+        set: None,
+        audio_levels: Some(crate::audio::RecordingLevels::default()),
         operation_id: operation_id.to_owned(),
         source: NativeRecordingSource {
             mode,

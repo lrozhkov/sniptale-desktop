@@ -23,6 +23,11 @@ pub(super) fn native_cache_path() -> Option<PathBuf> {
     local_native_agent_dir().map(|dir| dir.join(native_cache_file_name()))
 }
 
+#[cfg(all(windows, not(test)))]
+pub(super) fn render_directory() -> Option<PathBuf> {
+    local_native_agent_dir().map(|directory| directory.join("Render"))
+}
+
 pub(super) fn local_profile_path() -> Option<PathBuf> {
     local_native_agent_dir().map(|dir| dir.join(local_profile_file_name()))
 }
@@ -36,9 +41,13 @@ pub(super) fn ui_preferences_path() -> Option<PathBuf> {
 
 #[cfg(windows)]
 fn local_native_agent_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .map(|root| root.join("Sniptale").join("NativeAgent"))
+    std::env::var_os("LOCALAPPDATA").map(native_agent_dir)
+}
+
+// The platform supplies the appropriate per-user root for each type of data.
+#[cfg(any(windows, test))]
+fn native_agent_dir(root: impl AsRef<std::path::Path>) -> PathBuf {
+    root.as_ref().join("Sniptale").join("NativeAgent")
 }
 
 #[cfg(not(windows))]
@@ -123,6 +132,24 @@ const fn runtime_package_kind() -> NativePackageKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_directories_preserve_the_given_user_root_and_keep_distinct_roots_separate() {
+        let support = native_agent_dir("/Users/Zoë Doe/Library/Application Support");
+        let cache = native_agent_dir("/Users/Zoë Doe/Library/Caches");
+        assert_eq!(
+            support,
+            PathBuf::from("/Users/Zoë Doe/Library/Application Support/Sniptale/NativeAgent")
+        );
+        assert_eq!(
+            cache,
+            PathBuf::from("/Users/Zoë Doe/Library/Caches/Sniptale/NativeAgent")
+        );
+        assert_eq!(
+            native_agent_dir("C:/Users/Тест/AppData/Local"),
+            PathBuf::from("C:/Users/Тест/AppData/Local/Sniptale/NativeAgent")
+        );
+    }
 
     #[test]
     #[cfg(windows)]

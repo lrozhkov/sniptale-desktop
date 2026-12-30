@@ -34,7 +34,7 @@ def version_info(product: str) -> bytes:
     name = version_block("ProductName", (product + "\0").encode("utf-16le"), text=True)
     table = version_block("040904b0", children=name)
     strings = version_block("StringFileInfo", children=table)
-    fixed = struct.pack("<13I", 0xFEEF04BD, 0x10000, *([0] * 11))
+    fixed = struct.pack("<13I", 0xFEEF04BD, 0x10000, 0x10002, 0x30000, 0x10002, 0x30000, *([0] * 7))
     return version_block("VS_VERSION_INFO", fixed, strings)
 
 
@@ -95,7 +95,20 @@ class WindowsPeResourcesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / name
             path.write_bytes(payload)
-            PE.verify(path)
+            PE.verify(path, "1.2.3")
+
+    def test_numeric_version_required_for_file_and_product_in_every_language(self):
+        for offset in (48, 52, 56, 60):
+            tree = resources()
+            data = bytearray(tree[16][1][1033])
+            data[offset] ^= 1
+            tree[16][1][1049] = bytes(data)
+            with self.subTest(offset=offset), self.assertRaisesRegex(PE.PeResourceError, "ProductVersion"):
+                self.verify(executable(tree))
+        tree = resources()
+        del tree[16]
+        with self.assertRaisesRegex(PE.PeResourceError, "missing VERSIONINFO"):
+            self.verify(executable(tree))
 
     def test_valid_resources_and_non_identity_data_remain_allowed(self):
         self.verify(executable(resources()))

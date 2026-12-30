@@ -14,6 +14,9 @@ pub(super) fn extension_start_request(
     command: &ExtensionRecordingStartCommandMessage,
 ) -> RecordingStartRequest {
     RecordingStartRequest {
+        window: None,
+        set: None,
+        audio_levels: Some(crate::audio::RecordingLevels::default()),
         operation_id: command.command_id.clone(),
         source: command.source.clone(),
         authority: OperationAuthority::ExtensionManaged {

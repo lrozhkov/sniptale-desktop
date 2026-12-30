@@ -13,7 +13,10 @@ fn native_host_app_hello_serializes_through_protocol_dto() -> Result<(), Box<dyn
         app_hello.protocol_version,
         crate::protocol::PROTOCOL_VERSION
     );
-    assert_eq!(app_hello.install.installer_version, "0.1.0");
+    assert_eq!(
+        app_hello.install.installer_version,
+        env!("CARGO_PKG_VERSION")
+    );
     assert!(app_hello.install.rollback_protected);
     assert_eq!(
         app_hello.capabilities.limits.max_chunk_bytes,
@@ -323,10 +326,29 @@ fn version_json_reports_contract_versions() -> Result<(), Box<dyn Error>> {
 
     assert_eq!(stderr.len(), 0);
     assert_eq!(value["appVersion"], env!("CARGO_PKG_VERSION"));
+    let build = &value["build"];
+    assert_eq!(build["label"], env!("DESKTOP_BUILD_LABEL"));
+    assert_eq!(build["stage"], env!("DESKTOP_RELEASE_STAGE"));
+    assert_eq!(build["sourceState"], env!("DESKTOP_SOURCE_STATE"));
+    assert_eq!(
+        build["sha"].as_str().unwrap_or_default(),
+        env!("DESKTOP_SOURCE_SHA")
+    );
+    for (field, expected) in [
+        ("runId", env!("DESKTOP_RUN_ID")),
+        ("runNumber", env!("DESKTOP_RUN_NUMBER")),
+        ("runAttempt", env!("DESKTOP_RUN_ATTEMPT")),
+    ] {
+        if expected.is_empty() {
+            assert!(build[field].is_null());
+        } else {
+            assert_eq!(build[field], expected);
+        }
+    }
     assert_eq!(value["protocolVersion"], crate::protocol::PROTOCOL_VERSION);
     assert_eq!(value["settingsSchemaVersion"], 1);
     assert_eq!(value["appCacheSchemaVersion"], 1);
-    assert_eq!(value["installerVersion"], "0.1.0");
+    assert_eq!(value["installerVersion"], env!("CARGO_PKG_VERSION"));
     assert_eq!(value["nativeHostManifestVersion"], "0.1.0");
     assert_eq!(value["processMode"], "version-json");
     assert!(matches!(
@@ -377,6 +399,7 @@ fn support_mode_accepts_logging_options_without_echoing_paths() -> Result<(), Bo
 
     assert_eq!(stderr.len(), 0);
     assert_eq!(value["processMode"], "doctor-json");
+    assert_eq!(value["build"]["label"], env!("DESKTOP_BUILD_LABEL"));
     let output = String::from_utf8(stdout)?;
     assert!(!output.contains("Alice"));
     assert!(!output.contains("Private"));
@@ -535,11 +558,13 @@ fn assert_doctor_checks(value: &Value) -> Result<(), Box<dyn Error>> {
             .iter()
             .any(|check| check["name"] == "runtime-startup" && check["status"] == "fail")
     );
-    assert!(
-        checks
-            .iter()
-            .any(|check| check["name"] == "install-directory-acl" && check["status"] == "fail")
-    );
+    let acl_status = match crate::install::current_install_directory_acl_status() {
+        crate::install::InstallDirectoryAclStatus::Protected => "pass",
+        _ => "fail",
+    };
+    assert!(checks.iter().any(|check| {
+        check["name"] == "install-directory-acl" && check["status"] == acl_status
+    }));
     let runtime_access_check = checks
         .iter()
         .find(|check| check["name"] == "runtime-directory-access")
@@ -575,11 +600,18 @@ fn assert_doctor_checks(value: &Value) -> Result<(), Box<dyn Error>> {
             .iter()
             .any(|check| check["name"] == "audio-availability" && check["status"] == audio_status)
     );
-    assert!(
-        checks
-            .iter()
-            .any(|check| check["name"] == "recording-availability" && check["status"] == "fail")
-    );
+    let recording_status = if crate::capture::runtime_capture_availability()
+        == WgcRuntimeAvailability::Available
+        && crate::recording::recording_runtime_availability()
+            == RecordingRuntimeAvailability::Available
+    {
+        "pass"
+    } else {
+        "fail"
+    };
+    assert!(checks.iter().any(|check| {
+        check["name"] == "recording-availability" && check["status"] == recording_status
+    }));
     Ok(())
 }
 

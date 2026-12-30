@@ -11,6 +11,7 @@ Sniptale Desktop is a Windows capture application and a native companion for the
 - Use a floating panel to select screenshot or video, choose a source, and start capture. Change recording quality in the source popup.
 - Pause, resume, stop, or discard a recording. The tray and global hotkeys remain available after you close the panel.
 - Save media to a selected local folder. Optionally deliver media to a compatible Chromium extension through Native Messaging.
+- In a build with the [optional compositor](docs/oss/provenance.md#optional-composition-input), approve one compatible background export from the selected browser profile. See [profile limits](docs/architecture/adr/0010-background-rendering.md#profile-and-recovery).
 - Inspect bounded, redacted [diagnostics](docs/operations/diagnostics.md).
 
 Desktop owns capture settings and controls. The user selects a browser destination in Desktop. [ADR 0005](docs/architecture/adr/0005-dual-settings-authority-and-local-asset-delivery.md) defines delivery authority and recovery.
@@ -77,6 +78,6 @@ The product uses Tauri, shared web components, and Rust with owner-local Windows
 
 ## License and contributions
 
-The project uses the [MIT License](LICENSE). Third-party components retain their own terms. Read [third-party notices](THIRD_PARTY_NOTICES.md) and [OSS provenance](docs/oss/provenance.md).
+Sniptale Desktop uses the [GNU Affero General Public License, version 3 or later](LICENSE) (`AGPL-3.0-or-later`). See [NOTICE](NOTICE) for the terms of earlier MIT releases. Third-party components retain their own terms. Read [third-party notices](THIRD_PARTY_NOTICES.md) and [OSS provenance](docs/oss/provenance.md).
 
 External code contributions are currently closed. Read [CONTRIBUTING.md](CONTRIBUTING.md) before a bug report or product proposal. Do not publish sensitive data or suspected vulnerabilities in public issues.

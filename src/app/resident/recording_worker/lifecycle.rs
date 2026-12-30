@@ -107,6 +107,7 @@ pub(super) fn run_start_command(
                 request.delivery_session.controller_lease_id.as_deref(),
                 agent_events,
                 asset_sender,
+                tray_recording_state,
             );
             set_tray_recording_status(
                 tray_recording_state,
@@ -198,6 +199,7 @@ pub(super) fn run_control_command(
                 request.delivery_session.controller_lease_id.as_deref(),
                 agent_events,
                 asset_sender,
+                tray_recording_state,
             );
             if matches!(request.control, RecordingControl::Cancel) {
                 agent_events
@@ -261,6 +263,7 @@ pub(super) fn run_progress_tick(
                 active.delivery_session.controller_lease_id.as_deref(),
                 context.agent_events,
                 context.asset_sender,
+                context.tray_recording_state,
             );
             if terminal {
                 set_tray_recording_status(
@@ -304,8 +307,12 @@ fn publish_recording_events(
     controller_lease_id: Option<&str>,
     agent_events: &AgentEventHub,
     asset_sender: Option<&SyncSender<WorkerCommand>>,
+    tray: &TrayRecordingState,
 ) {
     for event in events {
+        if let crate::recording::RecordingCommandEvent::Progress(progress) = &event {
+            tray.progress(progress.duration_ms);
+        }
         observe_desktop_recording(&agent_events.desktop, &event);
         if let crate::recording::RecordingCommandEvent::ManualFinalized(event) = &event {
             if enqueue_manual_recording_publish(asset_sender, event).is_err() {

@@ -5,6 +5,21 @@ const DRIFT_CORRECTION_THRESHOLD_PPM: i32 = 20;
 const MAX_CORRECTABLE_DRIFT_PPM: i32 = 500;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct RecordingLevels {
+    pub(crate) microphone: u8,
+    pub(crate) system: u8,
+}
+
+impl Default for RecordingLevels {
+    fn default() -> Self {
+        Self {
+            microphone: 100,
+            system: 100,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum AudioInputKind {
     Microphone,
     SystemLoopback,
@@ -33,6 +48,7 @@ pub(crate) struct AudioInputSpec {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct InputMixPlan {
+    pub(crate) level_percent: u8,
     pub(crate) kind: AudioInputKind,
     pub(crate) resample_required: bool,
     pub(crate) channel_remap_required: bool,
@@ -100,6 +116,7 @@ fn input_plan(
     }
 
     Ok(InputMixPlan {
+        level_percent: 100,
         kind: input.kind,
         resample_required: input.format.sample_rate_hz != target_format.sample_rate_hz,
         channel_remap_required: input.format.channels != target_format.channels,

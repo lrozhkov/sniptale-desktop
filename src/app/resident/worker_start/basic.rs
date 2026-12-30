@@ -39,8 +39,9 @@ pub(super) fn run_basic_worker(
                 | WorkerCommand::DiscardRecordingTelemetry { .. }
                 | WorkerCommand::SnapshotRecordingTelemetry { .. }
                 | WorkerCommand::PrepareManualAsset { .. }
+                | WorkerCommand::PublishManualSet(_)
                 | WorkerCommand::PublishManualAsset { .. }
-                | WorkerCommand::RecoverPendingAssets
+                | WorkerCommand::RecoverPendingAssets(_)
                 | WorkerCommand::ChooseMediaDestination { .. },
             ) => {}
             #[cfg(test)]

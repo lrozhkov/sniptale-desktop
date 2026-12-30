@@ -136,4 +136,4 @@ async function inspectNativeEditor(context, settingsPage, port, request) {
   clearTimeout(timer);
   // Exit disconnects this client without closing the persistent browser or its profile.
   process.stdout.write(result + '\n', () => process.exit(0));
-})().catch(error => fail(/^desktop-(ready|options|source|capture|saved|close|settings-open|settings-apply|record-start|record-stop|record-discard)-failed$/.test(error?.message) ? error.message : 'browser-scenario-failed'));
+})().catch(error => fail(/^desktop-(ready|options|source|capture|saved|close|settings-open|settings-apply|record-start|record-stop|record-discard|result-copy|result-save)-failed$/.test(error?.message) ? error.message : 'browser-scenario-failed'));

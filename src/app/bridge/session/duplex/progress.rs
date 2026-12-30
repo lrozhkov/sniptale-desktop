@@ -3,7 +3,7 @@
 use std::{
     sync::{
         Mutex,
-        atomic::{AtomicBool, AtomicU8, Ordering},
+        atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, RecvTimeoutError},
     },
     time::{Duration, Instant},
@@ -18,23 +18,20 @@ const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
 const HUMAN_TRUST_TIMEOUT: Duration = Duration::from_secs(300);
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(45);
 
-const SESSION_PROGRESS_STARTED: u8 = 0;
-const SESSION_PROGRESS_HELLO: u8 = 1;
-const SESSION_PROGRESS_CONTROLLER: u8 = 2;
+enum Stage {
+    Hello(Instant),
+    Trust(Instant),
+    Heartbeat(Instant),
+}
 
 pub(crate) struct SessionProgress {
-    state: AtomicU8,
-    started: Instant,
-    last_activity: Mutex<Instant>,
+    stage: Mutex<Stage>,
 }
 
 impl Default for SessionProgress {
     fn default() -> Self {
-        let now = Instant::now();
         Self {
-            state: AtomicU8::new(0),
-            started: now,
-            last_activity: Mutex::new(now),
+            stage: Mutex::new(Stage::Hello(Instant::now())),
         }
     }
 }
@@ -49,64 +46,45 @@ pub(super) struct AuthenticatedSessionRuntime<'a, S> {
 
 impl SessionProgress {
     pub(crate) fn observe_result(&self, message: &WireMessage, responses: &[Value]) {
-        if let Ok(mut activity) = self.last_activity.lock() {
-            *activity = Instant::now();
-        }
-        match message {
-            WireMessage::ExtensionHello(_)
-                if responses.iter().any(|value| value["type"] == "app.hello") =>
-            {
-                self.mark_at_least(SESSION_PROGRESS_HELLO);
-            }
-            WireMessage::ExtensionControllerAcquire(_)
-                if responses
+        self.observe_at(message, responses, Instant::now());
+    }
+
+    fn observe_at(&self, message: &WireMessage, responses: &[Value], now: Instant) {
+        let Ok(mut stage) = self.stage.lock() else {
+            return;
+        };
+        if matches!(message, WireMessage::ExtensionHello(_)) {
+            // Leaving a registered session starts a new handshake budget. Until
+            // registration, neither another hello nor a ping can restart it.
+            let start = match *stage {
+                Stage::Heartbeat(_) => now,
+                Stage::Hello(start) | Stage::Trust(start) => start,
+            };
+            *stage = if responses.iter().any(|value| value["type"] == "app.hello") {
+                Stage::Trust(start)
+            } else {
+                Stage::Hello(start)
+            };
+        } else if matches!(*stage, Stage::Heartbeat(_))
+            || (matches!(message, WireMessage::ExtensionControllerAcquire(_))
+                && responses
                     .iter()
-                    .any(|value| value["type"] == "app.controller.lease") =>
-            {
-                self.mark_at_least(SESSION_PROGRESS_CONTROLLER);
-            }
-            _ => {}
+                    .any(|value| value["type"] == "app.controller.lease"))
+        {
+            *stage = Stage::Heartbeat(now);
         }
     }
 
     fn timeout_category(&self, now: Instant) -> Option<&'static str> {
-        match self.current() {
-            SESSION_PROGRESS_STARTED
-                if now.saturating_duration_since(self.started) > HELLO_TIMEOUT =>
-            {
-                Some("hello-timeout")
-            }
-            SESSION_PROGRESS_HELLO
-                if now.saturating_duration_since(self.started) > HUMAN_TRUST_TIMEOUT =>
-            {
-                Some("trust-timeout")
-            }
-            SESSION_PROGRESS_CONTROLLER
-                if self.last_activity.lock().map_or(true, |activity| {
-                    now.saturating_duration_since(*activity) > HEARTBEAT_TIMEOUT
-                }) =>
-            {
-                Some("heartbeat-timeout")
-            }
-            _ => None,
-        }
-    }
-
-    fn mark_at_least(&self, target: u8) {
-        let mut current = self.state.load(Ordering::Acquire);
-        while current < target {
-            match self
-                .state
-                .compare_exchange(current, target, Ordering::AcqRel, Ordering::Acquire)
-            {
-                Ok(_) => return,
-                Err(next) => current = next,
-            }
-        }
-    }
-
-    fn current(&self) -> u8 {
-        self.state.load(Ordering::Acquire)
+        let Ok(stage) = self.stage.lock() else {
+            return Some("progress-unavailable");
+        };
+        let (start, timeout, category) = match *stage {
+            Stage::Hello(start) => (start, HELLO_TIMEOUT, "hello-timeout"),
+            Stage::Trust(start) => (start, HUMAN_TRUST_TIMEOUT, "trust-timeout"),
+            Stage::Heartbeat(last) => (last, HEARTBEAT_TIMEOUT, "heartbeat-timeout"),
+        };
+        (now.saturating_duration_since(start) > timeout).then_some(category)
     }
 }
 
@@ -137,26 +115,74 @@ pub(super) fn run_session_progress_watchdog(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(value: &Value) -> Result<WireMessage, crate::protocol::ParseError> {
+        crate::protocol::parse_browser_message(value.to_string().as_bytes())
+    }
+
     #[test]
-    fn explicit_trust_wait_and_observer_heartbeat_have_separate_bounded_deadlines() {
+    fn old_controller_has_time_to_register_again() -> Result<(), Box<dyn std::error::Error>> {
+        let data = crate::protocol::native_handshake_fixture()?;
+        let hello = parse(&data["extensionHello"])?;
+        let acquire = parse(&data["repeatHello"]["acquire"])?;
+        let ping = parse(&data["repeatHello"]["ping"])?;
+        let granted = std::slice::from_ref(&data["repeatHello"]["lease"]);
+        let accepted = std::slice::from_ref(&data["appHello"]);
+        let rejected = std::slice::from_ref(&data["failures"]["incompatible-settings"]);
+
+        for (age, response, window, category) in [
+            (16, rejected, HELLO_TIMEOUT, "hello-timeout"),
+            (301, accepted, HUMAN_TRUST_TIMEOUT, "trust-timeout"),
+        ] {
+            let progress = SessionProgress::default();
+            let start = Instant::now();
+            progress.observe_at(&hello, accepted, start);
+            progress.observe_at(&acquire, granted, start);
+            for seconds in (30..age).step_by(30) {
+                progress.observe_at(&ping, &[], start + Duration::from_secs(seconds));
+            }
+            let repeat = start + Duration::from_secs(age);
+            assert_eq!(progress.timeout_category(repeat), None);
+            progress.observe_at(&hello, response, repeat);
+            assert_eq!(progress.timeout_category(repeat), None);
+            let deadline = repeat + window;
+            progress.observe_at(&ping, &[], repeat + Duration::from_secs(5));
+            progress.observe_at(&hello, response, repeat + Duration::from_secs(10));
+            assert_eq!(progress.timeout_category(deadline), None);
+            assert_eq!(
+                progress.timeout_category(deadline + Duration::from_millis(1)),
+                Some(category)
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_trust_wait_and_observer_heartbeat_have_separate_bounded_deadlines()
+    -> Result<(), Box<dyn std::error::Error>> {
         let progress = SessionProgress::default();
-        assert_eq!(
-            progress.timeout_category(progress.started + Duration::from_secs(16)),
-            Some("hello-timeout")
+        let data = crate::protocol::native_handshake_fixture()?;
+        let hello = parse(&data["extensionHello"])?;
+        let acquire = parse(&data["repeatHello"]["acquire"])?;
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        assert_eq!(progress.timeout_category(at(16)), Some("hello-timeout"));
+        progress.observe_at(&hello, std::slice::from_ref(&data["appHello"]), at(10));
+        assert_eq!(progress.timeout_category(at(60)), None);
+        assert_eq!(progress.timeout_category(at(301)), Some("trust-timeout"));
+        progress.observe_at(
+            &acquire,
+            std::slice::from_ref(&data["repeatHello"]["lease"]),
+            at(30),
         );
-        progress.mark_at_least(SESSION_PROGRESS_HELLO);
+        assert_eq!(progress.timeout_category(at(75)), None);
+        let ping = parse(&data["repeatHello"]["ping"])?;
+        progress.observe_at(&ping, &[], at(70));
+        assert_eq!(progress.timeout_category(at(76)), None);
         assert_eq!(
-            progress.timeout_category(progress.started + Duration::from_secs(60)),
-            None
-        );
-        assert_eq!(
-            progress.timeout_category(progress.started + Duration::from_secs(301)),
-            Some("trust-timeout")
-        );
-        progress.mark_at_least(SESSION_PROGRESS_CONTROLLER);
-        assert_eq!(
-            progress.timeout_category(progress.started + Duration::from_secs(46)),
+            progress.timeout_category(at(116)),
             Some("heartbeat-timeout")
         );
+        Ok(())
     }
 }

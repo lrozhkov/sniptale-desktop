@@ -18,7 +18,28 @@ class SecurityUpdateTests(unittest.TestCase):
         config = ROOT / "tooling/configs/qa"
         self.catalog = json.loads((config / "tool-versions.json").read_text())
         self.policy = json.loads((config / "environment-audit.json").read_text())
-        self.proofs = json.loads((config / "security-update-proofs.json").read_text())
+        # Keep the historical advisory boundaries independent of current release pins.
+        self.catalog["securityExceptions"] = {}
+        self.proofs = {"schemaVersion": 1, "exceptions": {}}
+        child = "@isaacs/nonrecursive-glob-match"
+        self.catalog["python"]["version"] = "3.15.2"
+        self.catalog["cargoSubcommands"]["cargo-nextest"] = "0.9.150"
+        self.catalog["scriptTools"]["minimatch"]["version"] = "11.0.1"
+        self.catalog["scriptTools"][child]["version"] = "1.0.1"
+        for name, previous, fixed, advisory in (
+            ("python", "3.15.1", "3.15.2", "CVE-2026-115557"),
+            ("cargo-nextest", "0.9.138", "0.9.150", "RUSTSEC-2026-0412"),
+            ("minimatch", "10.2.6", "11.0.1", "GHSA-g3hv-75wg-m249"),
+            (child, "10.2.6", "1.0.1", "GHSA-g3hv-75wg-m249"),
+        ):
+            base = "https://www.cve.org/CVERecord?id=" if name == "python" else "https://osv.dev/vulnerability/"
+            self.catalog["securityExceptions"][name] = {
+                "advisory": base + advisory,
+                "fixedVersion": fixed,
+                "reason": "Historical security update",
+            }
+            self.proofs["exceptions"][name] = {"advisoryId": advisory, "affectedVersion": previous}
+        self.proofs["exceptions"][child]["requiredBy"] = "minimatch"
         self.python = {
             "cveMetadata": {"cveId": "CVE-2026-115557", "state": "PUBLISHED"},
             "containers": {
@@ -92,7 +113,7 @@ class SecurityUpdateTests(unittest.TestCase):
             return self.child_metadata
         raise AssertionError("unexpected advisory identity")
 
-    def test_actual_fixed_versions_have_both_affected_and_fixed_evidence(self):
+    def test_historical_fixed_versions_have_both_affected_and_fixed_evidence(self):
         self.assertEqual(
             set(verify(self.catalog, self.policy, self.proofs, self.source)),
             {"python", "cargo-nextest", "minimatch", "@isaacs/nonrecursive-glob-match"},

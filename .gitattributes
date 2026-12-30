@@ -8,6 +8,7 @@
 LICENSE text eol=lf
 NOTICE text eol=lf
 LICENSES/third-party/*.txt -text
+tooling/release/legal/compositor/*.txt -text
 THIRD_PARTY_NOTICES.md -text
 *.ico binary
 *.png binary

@@ -39,6 +39,12 @@ mod history_block_io;
 mod history_files;
 #[cfg(any(windows, test))]
 mod history_head;
+#[cfg(any(windows, test))]
+pub(crate) mod render_channel;
+#[cfg(any(windows, test))]
+pub(crate) mod render_jobs;
+#[cfg(any(windows, test))]
+pub(crate) mod render_store;
 #[cfg(test)]
 mod tests;
 #[cfg(any(windows, test))]

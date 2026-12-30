@@ -8,10 +8,11 @@ pub(crate) struct AgentPipeServerRuntime<'a> {
     pub(crate) log: Option<&'a AgentPipeServerLogSink>,
     pub(crate) consent: Option<&'a dyn AgentPipeConnectionConsent>,
     pub(crate) active_settings: Option<crate::settings::ActiveSettings>,
+    pub(crate) recording_busy: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 pub(crate) trait AgentPipeSessionEffectsFactory: Clone + Send {
-    type Effects: NativeHostSideEffects;
+    type Effects: NativeHostSideEffects + Send;
 
     fn create_effects(&self) -> Self::Effects;
 }
@@ -19,7 +20,7 @@ pub(crate) trait AgentPipeSessionEffectsFactory: Clone + Send {
 impl<F, E> AgentPipeSessionEffectsFactory for F
 where
     F: Fn() -> E + Clone + Send,
-    E: NativeHostSideEffects,
+    E: NativeHostSideEffects + Send,
 {
     type Effects = E;
 

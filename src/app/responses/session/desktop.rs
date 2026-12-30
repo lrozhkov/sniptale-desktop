@@ -10,11 +10,13 @@ impl NativeHostSession {
         if !self.connection_retired
             && let Some(controller) = self.active_controller.as_ref()
         {
-            self.connection_retired = self
-                .shared_state
-                .lease_book
-                .lock()
-                .is_ok_and(|book| book.same_profile_owned_elsewhere(controller, now_ms));
+            self.connection_retired = self.shared_state.lease_book.lock().is_ok_and(|book| {
+                book.same_profile_owned_elsewhere(
+                    controller,
+                    self.controller_lease_id.as_deref(),
+                    now_ms,
+                )
+            });
         }
         self.connection_retired
     }

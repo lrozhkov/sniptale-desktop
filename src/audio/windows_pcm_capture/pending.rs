@@ -1,7 +1,10 @@
 //! Safe packet-header validation and bounded pending PCM construction.
 
 use super::{WindowsWasapiPcmError, WindowsWasapiPcmSource, format::timestamp_error_flag};
-use crate::audio::pcm_source::OwnedPcmInputChunk;
+use crate::audio::{
+    capture_timeline::CaptureEmission,
+    pcm_source::{OwnedPcmInputChunk, PcmSourcePoll},
+};
 
 pub(super) fn packet_bytes(
     frames: u32,
@@ -18,6 +21,24 @@ pub(super) fn packet_bytes(
 }
 
 impl WindowsWasapiPcmSource {
+    pub(super) fn idle_poll(&mut self) -> Result<PcmSourcePoll, WindowsWasapiPcmError> {
+        let Some(period) = self.loopback_period else {
+            return Ok(PcmSourcePoll::Pending);
+        };
+        let Some(emission) = self
+            .timeline
+            .idle_loopback(
+                self.started_at.elapsed(),
+                self.last_packet.elapsed(),
+                period,
+            )
+            .map_err(|_| WindowsWasapiPcmError::InvalidPacketTimeline)?
+        else {
+            return Ok(PcmSourcePoll::Pending);
+        };
+        self.chunk(emission).map(PcmSourcePoll::Chunk)
+    }
+
     pub(super) fn accept_packet(
         &mut self,
         position: u64,
@@ -45,6 +66,13 @@ impl WindowsWasapiPcmSource {
         else {
             return Ok(None);
         };
+        self.chunk(emission).map(Some)
+    }
+
+    fn chunk(
+        &mut self,
+        emission: CaptureEmission,
+    ) -> Result<OwnedPcmInputChunk, WindowsWasapiPcmError> {
         let bytes = if emission.silence {
             let length = usize::try_from(emission.frames)
                 .ok()
@@ -56,12 +84,12 @@ impl WindowsWasapiPcmSource {
                 .take()
                 .ok_or(WindowsWasapiPcmError::InvalidPacketTimeline)?
         };
-        Ok(Some(OwnedPcmInputChunk {
+        Ok(OwnedPcmInputChunk {
             kind: self.kind,
             format: self.format,
             bytes,
             timestamp_100ns: emission.timestamp_100ns,
             duration_100ns: emission.duration_100ns,
-        }))
+        })
     }
 }

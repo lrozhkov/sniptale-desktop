@@ -149,8 +149,9 @@ impl<Handle> HotkeyWorker<Handle> {
             | WorkerCommand::DiscardRecordingTelemetry { .. }
             | WorkerCommand::SnapshotRecordingTelemetry { .. }
             | WorkerCommand::PrepareManualAsset { .. }
+            | WorkerCommand::PublishManualSet(_)
             | WorkerCommand::PublishManualAsset { .. }
-            | WorkerCommand::RecoverPendingAssets
+            | WorkerCommand::RecoverPendingAssets(_)
             | WorkerCommand::ChooseMediaDestination { .. } => Ok(HotkeyWorkerControl::Continue),
             #[cfg(test)]
             WorkerCommand::TrayMenuCommandSelected { .. } => Ok(HotkeyWorkerControl::Continue),

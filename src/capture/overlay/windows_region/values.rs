@@ -11,8 +11,12 @@ pub(super) fn mouse_point(bounds: PhysicalRect, lparam: LPARAM) -> PhysicalPoint
     let x = i16::from_le_bytes([bytes[0], bytes[1]]);
     let y = i16::from_le_bytes([bytes[2], bytes[3]]);
     PhysicalPoint {
-        x: bounds.x + i32::from(x),
-        y: bounds.y + i32::from(y),
+        x: bounds
+            .x
+            .saturating_add(i32::from(x).clamp(0, bounds.width.cast_signed())),
+        y: bounds
+            .y
+            .saturating_add(i32::from(y).clamp(0, bounds.height.cast_signed())),
     }
 }
 

@@ -27,3 +27,11 @@ This decision does not authorize native accounts, gallery, editor, cloud sync, O
 ## Proof
 
 Proof covers settings registry persistence and failed writes, Desktop authority, selection, and retired connections. It covers asset publication, crash recovery, durable-ACK mismatches, transfer replay and retention, telemetry frames, privacy, and redaction. Coverage floors, Windows smoke, and real-extension Windows E2E supplement these tests. Runtime acceptance requires collected Windows evidence. Deterministic tests alone do not establish it.
+
+## Screenshot review
+
+When the post-capture setting is on, a new screenshot enters review after the protected source is finalized. Closing the preview keeps the pending source. The automatic route and records created without review state keep their existing behavior.
+
+Copy writes to the Windows clipboard after an explicit command. It keeps the protected source. Save PNG records a local decision before publishing to the frozen destination. Recovery cannot publish an undecided screenshot.
+
+A browser decision binds one profile with the existing editor hint. The same binding applies during reconnect. A browser receipt confirms durable storage. The receipt does not confirm editor navigation.

@@ -62,6 +62,7 @@ where
             log: None,
             consent: None,
             active_settings: None,
+            recording_busy: None,
         },
         control,
     )
@@ -90,6 +91,7 @@ where
         .active_settings
         .clone()
         .map_or(shared_state, NativeHostSharedState::with_desktop_settings);
+    let _render = shared_state.attach_render_runtime(runtime.recording_busy.clone());
     let shutdowns = AgentPipeSessionShutdowns::default();
     let max_active_sessions = auth.max_sessions();
     let log = runtime.log;
@@ -98,9 +100,11 @@ where
     thread::scope(|scope| {
         let mut handles = Vec::new();
         loop {
+            shared_state.poll_render_runtime();
             join_finished_sessions(&mut handles, &report)?;
             let current_report = report_snapshot(&report)?;
             if control(&current_report) == AgentPipeServerControl::Stop {
+                shared_state.stop_render_runtime();
                 shutdowns
                     .cancel_all()
                     .map_err(|_| AgentPipeServerError::Accept)?;

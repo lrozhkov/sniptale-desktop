@@ -1,8 +1,15 @@
 //! System-WebView lifecycle. Application state remains behind `DesktopBackend`.
 
+#[cfg(not(test))]
+mod clipboard;
 mod commands;
+#[cfg(not(test))]
+mod panel_region;
 mod prompts;
+#[cfg(not(test))]
+mod results;
 pub(crate) use prompts::show as show_prompt;
+mod result_window;
 mod windows;
 
 use std::sync::{
@@ -27,13 +34,21 @@ pub(crate) enum DesktopRuntimeError {
 struct RestoreWindows {
     capture: AtomicBool,
     settings: AtomicBool,
+    settings_loaded: AtomicBool,
 }
 
 impl RestoreWindows {
+    fn settings_can_show(&self) -> bool {
+        self.settings_loaded.load(Ordering::Acquire) && !self.settings.load(Ordering::Acquire)
+    }
+
     fn forget(&self, label: &str) {
         match label {
             "capture-panel" => self.capture.store(false, Ordering::Release),
-            "application-settings" => self.settings.store(false, Ordering::Release),
+            "application-settings" => {
+                self.settings_loaded.store(false, Ordering::Release);
+                self.settings.store(false, Ordering::Release);
+            }
             _ => {}
         }
     }
@@ -49,8 +64,10 @@ impl DesktopRuntime {
         let restore = Arc::new(RestoreWindows::default());
         let window_restore = restore.clone();
         tauri::Builder::default()
+            .manage(Arc::clone(&restore))
             .manage(commands::Backend(backend))
             .manage(super::prompts::PromptState::default())
+            .manage(results::ClipboardAdmission::default())
             .on_window_event(move |window, event| {
                 if window.label() == "application-dialog"
                     && matches!(event, tauri::WindowEvent::Destroyed)
@@ -70,6 +87,7 @@ impl DesktopRuntime {
             .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
             .invoke_handler(tauri::generate_handler![
                 commands::desktop_capture_snapshot,
+                commands::desktop_pending_count,
                 commands::desktop_capture_command,
                 commands::desktop_preferences_snapshot,
                 commands::desktop_preferences_save,
@@ -82,6 +100,13 @@ impl DesktopRuntime {
                 prompts::desktop_prompt_snapshot,
                 prompts::desktop_prompt_reply,
                 prompts::desktop_prompt_dismiss,
+                results::desktop_open_results,
+                results::desktop_result_snapshot,
+                results::desktop_result_preview,
+                results::desktop_result_copy,
+                results::desktop_result_action,
+                results::desktop_result_close,
+                results::desktop_result_expand,
             ])
             .build(context)
             .map(|app| Self(app, restore))
@@ -107,6 +132,15 @@ impl DesktopRuntime {
                 // The per-window listener runs earlier and only supplies safe cancellation.
                 app.state::<super::prompts::PromptState>().end();
             }
+            if let tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } = &event
+                && label == "capture-result"
+            {
+                result_window::destroyed(app);
+            }
             if let tauri::RunEvent::ExitRequested {
                 code: None, api, ..
             } = event
@@ -127,21 +161,21 @@ impl DesktopRuntime {
 pub(crate) struct DesktopHandle(tauri::AppHandle, Arc<RestoreWindows>);
 
 impl DesktopHandle {
+    pub(crate) fn show_result(&self, focus: bool) -> Result<(), super::model::DesktopError> {
+        result_window::show_results(&self.0, focus)
+    }
     #[cfg(not(test))]
     pub(crate) fn stop(&self) {
         self.0.exit(0);
     }
     pub(crate) fn hide_for_capture(&self) -> Result<(), super::model::DesktopError> {
+        result_window::hide_for_capture(&self.0)?;
         if let Some(window) = self.0.get_webview_window("application-settings") {
-            let visible = window
-                .is_visible()
+            // A pending first paint must not reveal settings during a capture.
+            self.1.settings.store(true, Ordering::Release);
+            window
+                .hide()
                 .map_err(|_| super::model::DesktopError::Unavailable)?;
-            if visible {
-                window
-                    .hide()
-                    .map_err(|_| super::model::DesktopError::Unavailable)?;
-                self.1.settings.store(true, Ordering::Release);
-            }
         }
         if let Some(window) = self.0.get_webview_window("capture-panel") {
             let visible = window
@@ -156,6 +190,18 @@ impl DesktopHandle {
         }
         Ok(())
     }
+    pub(crate) fn capture_panel_will_show_result(&self) -> bool {
+        // A fast screenshot can finish before the next presentation pump restores the panel.
+        self.0
+            .get_webview_window("capture-panel")
+            .is_some_and(|window| {
+                matches!(window.is_minimized(), Ok(false))
+                    && window
+                        .is_visible()
+                        .is_ok_and(|visible| visible || self.1.capture.load(Ordering::Acquire))
+            })
+    }
+
     pub(crate) fn restore_capture(&self) -> Result<(), super::model::DesktopError> {
         if self.1.capture.swap(false, Ordering::AcqRel)
             && let Some(window) = self.0.get_webview_window("capture-panel")
@@ -167,7 +213,8 @@ impl DesktopHandle {
         Ok(())
     }
     pub(crate) fn restore_settings(&self) -> Result<(), super::model::DesktopError> {
-        if self.1.settings.swap(false, Ordering::AcqRel)
+        if self.1.settings_loaded.load(Ordering::Acquire)
+            && self.1.settings.swap(false, Ordering::AcqRel)
             && let Some(window) = self.0.get_webview_window("application-settings")
         {
             window
@@ -211,6 +258,7 @@ impl DesktopHandle {
             "capture-panel",
             "application-settings",
             "application-dialog",
+            "capture-result",
         ] {
             if let Some(window) = self.0.get_webview_window(label) {
                 windows::apply_preferences(&window, preferences)?;
@@ -247,6 +295,19 @@ impl std::fmt::Debug for DesktopRuntime {
 mod restore_tests {
     use super::RestoreWindows;
     use std::sync::atomic::Ordering;
+
+    #[test]
+    fn loading_settings_during_capture_does_not_reveal_them() {
+        let restore = RestoreWindows::default();
+        assert!(!restore.settings_can_show());
+        restore.settings.store(true, Ordering::Release);
+        restore.settings_loaded.store(true, Ordering::Release);
+        assert!(!restore.settings_can_show());
+        restore.settings.store(false, Ordering::Release);
+        assert!(restore.settings_can_show());
+        restore.forget("application-settings");
+        assert!(!restore.settings_can_show());
+    }
 
     #[test]
     fn capture_close_preserves_the_separate_settings_restore_intent() {

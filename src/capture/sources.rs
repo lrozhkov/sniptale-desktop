@@ -142,6 +142,22 @@ fn resolve_screen(
     })
 }
 
+/// The desktop must contain the image, not the invisible resize margins.
+pub(super) fn resolve_window_screenshot(
+    mut context: SourceResolveContext,
+    visible: PhysicalRect,
+) -> Result<ResolvedCaptureSource, SourceResolveError> {
+    let window = context
+        .active_window
+        .as_mut()
+        .ok_or(SourceResolveError::ActiveWindowUnavailable)?;
+    if !window.bounds.contains_rect(visible) {
+        return Err(SourceResolveError::ActiveWindowUncapturable);
+    }
+    window.bounds = visible;
+    resolve_source(CaptureSourceMode::ActiveWindow, &context)
+}
+
 fn resolve_active_window(
     context: &SourceResolveContext,
     virtual_desktop: PhysicalRect,

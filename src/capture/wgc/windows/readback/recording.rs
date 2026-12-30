@@ -51,6 +51,21 @@ impl CaptureSession {
         };
         let lease = CaptureFrameLease::new(frame);
         let frame = lease.frame();
+        let region = if let Some(window) = &self.window {
+            let region = frame.ContentSize().ok().and_then(|size| {
+                window.region((
+                    u32::try_from(size.Width).ok()?,
+                    u32::try_from(size.Height).ok()?,
+                ))
+            });
+            if region.is_none() {
+                window.finish();
+                return Ok(None);
+            }
+            region
+        } else {
+            None
+        };
         let system_relative_time_100ns = frame
             .SystemRelativeTime()
             .map_err(|error| RecordingFrameReadError::Timestamp(error.code().0))?
@@ -59,8 +74,8 @@ impl CaptureSession {
             .Surface()
             .map_err(|error| RecordingFrameReadError::Surface(error.code().0))?;
         let texture = texture_from_surface(&surface).map_err(RecordingFrameReadError::Interface)?;
-        let mut readback =
-            readback_texture(device, &texture).map_err(|_| RecordingFrameReadError::Readback)?;
+        let mut readback = readback_texture(device, &texture, region)
+            .map_err(|_| RecordingFrameReadError::Readback)?;
         readback.system_relative_time_100ns = system_relative_time_100ns;
         Ok(Some(readback))
     }

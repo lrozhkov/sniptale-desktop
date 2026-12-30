@@ -68,6 +68,8 @@ use crate::telemetry::{
 use crate::transfer::hashing::sha256_hex;
 
 mod encoder;
+mod group;
+pub(crate) use group::completed_set_store;
 mod manual_route;
 mod platform;
 mod state_service;
@@ -129,6 +131,9 @@ const fn recording_audio_facts() -> RecordingAudioFacts {
 
 fn recording_start_command(mode: VideoMode) -> RecordingStartRequest {
     RecordingStartRequest {
+        window: None,
+        set: None,
+        audio_levels: Some(crate::audio::RecordingLevels::default()),
         operation_id: "command-1".to_owned(),
         source: NativeRecordingSource {
             mode,

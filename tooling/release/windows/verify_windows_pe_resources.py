@@ -6,6 +6,7 @@ from __future__ import annotations
 import struct
 import sys
 import re
+import tomllib
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -109,8 +110,26 @@ def resource_data_size(payload: bytes, base: int, type_id: int, name_id: int) ->
     return size
 
 
+def verify_version(data: bytes, version: str) -> None:
+    # VS_VERSION_INFO header, UTF-16 key and DWORD-aligned VS_FIXEDFILEINFO.
+    key = "VS_VERSION_INFO\0".encode("utf-16le")
+    offset = (6 + len(key) + 3) & ~3
+    fields = struct.unpack("<13I", checked_slice(data, offset, 52))
+    if (
+        read_u16(data, 0) != len(data)
+        or read_u16(data, 2) != 52
+        or data[6 : 6 + len(key)] != key
+        or fields[0] != 0xFEEF04BD
+    ):
+        raise PeResourceError("malformed VS_VERSION_INFO")
+    major, minor, patch = (int(part) for part in version.split("."))
+    expected = ((major << 16) | minor, patch << 16)
+    if fields[2:4] != expected or fields[4:6] != expected:
+        raise PeResourceError("EXE FileVersion or ProductVersion differs from Cargo.toml")
+
+
 def verify_identity_resources(
-    payload: bytes, sections: list[tuple[int, int, int, int]], base: int, resource_size: int
+    payload: bytes, sections: list[tuple[int, int, int, int]], base: int, resource_size: int, version: str
 ) -> None:
     # Each real directory entry occupies eight bytes. Reused/cyclic tables cannot
     # multiply traversal beyond the declared resource bytes.
@@ -129,6 +148,7 @@ def verify_identity_resources(
                 raise PeResourceError("metadata directory traversal exceeds resource bounds")
             yield entry
 
+    seen_version = False
     for kind, type_entry in entries(0):
         if kind not in (RT_VERSION, RT_MANIFEST):
             continue
@@ -152,13 +172,18 @@ def verify_identity_resources(
                 if retired_identity_strings(Path("Sniptale.exe"), data):
                     label = "VERSIONINFO" if kind == RT_VERSION else "manifest"
                     raise PeResourceError(f"{label} metadata contains a retired product root")
+                if kind == RT_VERSION:
+                    verify_version(data, version)
+                    seen_version = True
             if not languages:
                 raise PeResourceError("metadata resource has no languages")
         if not names:
             raise PeResourceError("metadata resource has no names")
+    if not seen_version:
+        raise PeResourceError("missing VERSIONINFO")
 
 
-def verify(path: Path) -> None:
+def verify(path: Path, version: str) -> None:
     payload = path.read_bytes()
     if retired_identity_strings(path, b""):
         raise PeResourceError("built executable filename contains a retired product root")
@@ -196,7 +221,7 @@ def verify(path: Path) -> None:
         )
     resource_base = rva_to_file_offset(sections, resource_rva, resource_size)
     checked_slice(payload, resource_base, resource_size)
-    verify_identity_resources(payload, sections, resource_base, resource_size)
+    verify_identity_resources(payload, sections, resource_base, resource_size, version)
     for icon_id in (101, 102, 103):
         resource_data_size(payload, resource_base, RT_GROUP_ICON, icon_id)
     resource_data_size(payload, resource_base, RT_MANIFEST, 1)
@@ -208,7 +233,8 @@ def main() -> int:
         return 2
     path = Path(sys.argv[1])
     try:
-        verify(path)
+        cargo = Path(__file__).resolve().parents[3] / "Cargo.toml"
+        verify(path, tomllib.loads(cargo.read_text(encoding="utf-8"))["package"]["version"])
     except (OSError, PeResourceError, struct.error) as error:
         print(f"FAIL Windows PE resource verification: {path}: {error}", file=sys.stderr)
         return 1

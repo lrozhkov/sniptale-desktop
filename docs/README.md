@@ -6,6 +6,7 @@ This index lists every active document. Code, tracked contracts, and machine pol
 
 - [Repository overview](architecture/repository-overview.md) maps runtime modes and authoritative repository inputs.
 - [Module ownership](architecture/module-ownership.md) owns product boundaries, state authority, and dependency direction.
+- [Sniptale versions and compatibility](https://github.com/lrozhkov/sniptale/blob/main/docs/architecture/versioning.md) explains product versions, build identifiers, and protocol negotiation in both repositories.
 - [ADR 0001](architecture/adr/0001-resident-media-worker-ownership.md) records the single-process resident worker boundary.
 - [ADR 0002](architecture/adr/0002-dpapi-owner-local-adapters.md) records the two owner-local DPAPI adapters and their trade-off.
 - [ADR 0003](architecture/adr/0003-transfer-lifecycle-ownership.md) records shared media-transfer lifecycle ownership.
@@ -14,6 +15,8 @@ This index lists every active document. Code, tracked contracts, and machine pol
 - [ADR 0007](architecture/adr/0007-recording-events-blocks.md) fixes lossless blocks for sanitized recording events and keyboard activity.
 
 - [ADR 0008](architecture/adr/0008-tauri-presentation-boundary.md) owns shared web presentation, the typed Tauri bridge, and Win32 retirement.
+- [ADR 0009](architecture/adr/0009-render-job-controls.md) defines the render control boundary and the conditions for execution.
+- [ADR 0010](architecture/adr/0010-background-rendering.md) assigns responsibility for explicit background export on Windows.
 
 ## Engineering and QA
 

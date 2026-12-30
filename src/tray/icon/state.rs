@@ -71,7 +71,7 @@ pub(crate) enum TrayIconCommand {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct TrayNotice {
     pub(crate) title: &'static str,
-    pub(crate) body: &'static str,
+    pub(crate) body: String,
 }
 
 #[cfg(test)]
@@ -99,9 +99,11 @@ pub(crate) fn tray_icon_tooltip(state: &TrayIconState) -> String {
 }
 
 #[cfg(any(windows, test))]
-pub(crate) fn manual_tray_icon_tooltip(recording: TrayRecordingStatus) -> String {
-    let recording = recording_label(recording);
-    format!("Sniptale: Manual, {recording}")
+pub(crate) fn manual_tray_icon_tooltip(
+    recording: TrayRecordingStatus,
+    copy: &crate::tray::localization::Localizer,
+) -> String {
+    copy.tray_tooltip(recording)
 }
 
 /// Keeps recording indication independent from the Win32 resource implementation.
@@ -109,11 +111,11 @@ pub(crate) fn manual_tray_icon_tooltip(recording: TrayRecordingStatus) -> String
 #[cfg(any(windows, test))]
 pub(crate) const fn tray_icon_variant(state: &TrayIconState) -> TrayIconVariant {
     match state.recording {
-        TrayRecordingStatus::Idle => TrayIconVariant::Normal,
+        TrayRecordingStatus::Idle
+        | TrayRecordingStatus::Preparing
+        | TrayRecordingStatus::Finalizing => TrayIconVariant::Normal,
         TrayRecordingStatus::Paused => TrayIconVariant::Paused,
-        TrayRecordingStatus::Preparing
-        | TrayRecordingStatus::Recording
-        | TrayRecordingStatus::Finalizing => TrayIconVariant::Recording,
+        TrayRecordingStatus::Recording => TrayIconVariant::Recording,
     }
 }
 
@@ -156,31 +158,12 @@ const fn recording_label(recording: TrayRecordingStatus) -> &'static str {
 }
 
 #[cfg(windows)]
-pub(crate) const fn notice_content(kind: TrayNoticeKind) -> TrayNotice {
-    match kind {
-        TrayNoticeKind::DestinationRequired => TrayNotice {
-            title: "Sniptale",
-            body: "Choose a local save folder in Desktop Settings before capturing.",
-        },
-        TrayNoticeKind::SavedLocally => TrayNotice {
-            title: "Sniptale",
-            body: "Your capture is saved in the selected local folder.",
-        },
-        TrayNoticeKind::WaitingForBrowser => TrayNotice {
-            title: "Sniptale",
-            body: "The capture is retained while waiting for the selected browser. Use Recover pending results to try again.",
-        },
-        TrayNoticeKind::LocalSaveFailed => TrayNotice {
-            title: "Sniptale",
-            body: "Local saving failed. Your capture is retained. Check the save folder and use Recover pending results.",
-        },
-        TrayNoticeKind::ActionRejected => TrayNotice {
-            title: "Sniptale",
-            body: "The requested tray action could not be completed.",
-        },
-        TrayNoticeKind::ExtensionDisconnected => TrayNotice {
-            title: "Sniptale",
-            body: "Connect the browser extension to use this action.",
-        },
+pub(crate) fn notice_content(
+    kind: TrayNoticeKind,
+    copy: &crate::tray::localization::Localizer,
+) -> TrayNotice {
+    TrayNotice {
+        title: "Sniptale",
+        body: copy.tray(crate::tray::localization::TrayText::Notice(kind)),
     }
 }

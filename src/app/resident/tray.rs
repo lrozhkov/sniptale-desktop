@@ -42,6 +42,8 @@ struct TrayWorker {
     connection_state: TrayConnectionState,
     recording_state: TrayRecordingState,
     exit_after_recording: bool,
+    pending_discard: Option<commands::PendingDiscard>,
+    rendered_locale: crate::settings::UiLocale,
 }
 impl TrayWorker {
     #[cfg(test)]
@@ -84,23 +86,22 @@ impl TrayWorker {
             connection_state,
             recording_state,
             exit_after_recording: false,
+            pending_discard: None,
+            rendered_locale: crate::settings::UiLocale::default(),
         }
     }
     fn render_fallback_menu(
         &mut self,
         source: &mut impl TrayCommandSource,
     ) -> Result<(), crate::tray::TrayRuntimeError> {
-        let menu = if self.manual_dispatcher.is_some() {
-            build_manual_menu(self.icon_state.recording)
-        } else {
-            build_menu(None, false, self.icon_state.recording)
-        };
-        let plan =
-            plan_menu_render(&menu).map_err(|_| crate::tray::TrayRuntimeError::RenderFailed)?;
-        source.apply_render_plan(&plan, &self.tooltip(), tray_icon_variant(&self.icon_state))?;
-        self.commands = plan.commands;
+        #[cfg(all(windows, not(test)))]
+        if let Ok(preferences) = crate::settings::load_ui_preferences_from_path(
+            crate::app::platform::ui_preferences_path(),
+        ) {
+            source.set_tray_locale(preferences.locale);
+        }
         self.registry = None;
-        Ok(())
+        self.apply_menu(source)
     }
 
     fn handle_command(
@@ -135,10 +136,12 @@ impl TrayWorker {
             }
             WorkerCommand::DesktopCapture {
                 request,
+                sources,
                 result_sender,
             } => {
-                let result = super::desktop::dispatch::dispatch_capture_request(
+                let result = super::desktop::dispatch::dispatch_bound_capture(
                     request,
+                    sources,
                     self.manual_dispatcher.as_mut(),
                     &events.desktop,
                     self.recording_state.status(),
@@ -157,14 +160,15 @@ impl TrayWorker {
             WorkerCommand::ChooseMediaDestination {
                 request,
                 local_saved,
-            } => {
-                super::delivery::finish_delivery(
-                    &request,
-                    local_saved,
-                    &self.active_settings,
-                    source,
-                );
-            }
+                targeted_retry,
+            } => super::delivery::finish_delivery(
+                &request,
+                local_saved,
+                targeted_retry,
+                &self.active_settings,
+                &events.desktop,
+                source,
+            ),
             WorkerCommand::ShowTrayNotice { kind } => {
                 let _ = source.show_notice(kind);
             }
@@ -199,8 +203,12 @@ impl TrayWorker {
             | WorkerCommand::DiscardRecordingTelemetry { .. }
             | WorkerCommand::SnapshotRecordingTelemetry { .. }
             | WorkerCommand::PrepareManualAsset { .. }
-            | WorkerCommand::PublishManualAsset { .. }
-            | WorkerCommand::RecoverPendingAssets => {}
+            | WorkerCommand::PublishManualSet(_)
+            | WorkerCommand::PublishManualAsset { .. } => {}
+            WorkerCommand::RecoverPendingAssets(one) => {
+                // A disconnected or full queue drops the reply and rejects the request.
+                let _ = self.manual_senders.recover_pending_assets(one);
+            }
             WorkerCommand::Stop => return TrayWorkerControl::Stop,
         }
         TrayWorkerControl::Continue
@@ -237,7 +245,11 @@ impl TrayWorker {
         let plan =
             plan_menu_render(&menu).map_err(|_| crate::tray::TrayRuntimeError::RenderFailed)?;
         self.icon_state.connection = TrayConnectionStatus::Connected;
-        source.apply_render_plan(&plan, &self.tooltip(), tray_icon_variant(&self.icon_state))?;
+        source.apply_render_plan(
+            &plan,
+            &tray_icon_tooltip(&self.icon_state),
+            tray_icon_variant(&self.icon_state),
+        )?;
         self.commands = plan.commands;
         self.registry = Some(registry);
         Ok(())
@@ -245,41 +257,68 @@ impl TrayWorker {
 
     fn sync_connection_status(&mut self, source: &mut impl TrayCommandSource) {
         let status = self.connection_state.status();
-        if self.icon_state.connection != status {
+        if self.icon_state.connection != status || self.rendered_locale != source.tray_locale() {
             self.icon_state.connection = status;
             self.render_current_menu(source);
         }
     }
 
     fn render_current_menu(&mut self, source: &mut impl TrayCommandSource) {
-        let menu = if self.manual_dispatcher.is_some() {
-            build_manual_menu(self.icon_state.recording)
-        } else {
-            build_menu(
-                self.registry.as_ref(),
-                self.icon_state.connection == TrayConnectionStatus::Connected,
-                self.icon_state.recording,
-            )
-        };
-        if let Ok(plan) = plan_menu_render(&menu)
-            && source
-                .apply_render_plan(&plan, &self.tooltip(), tray_icon_variant(&self.icon_state))
-                .is_ok()
-        {
-            self.commands = plan.commands;
+        if self.apply_menu(source).is_err() {
+            let _ = source.show_notice(crate::tray::TrayNoticeKind::ActionRejected);
         }
     }
 
-    fn tooltip(&self) -> String {
-        if self.manual_dispatcher.is_some() {
-            manual_tray_icon_tooltip(self.icon_state.recording)
+    fn apply_menu(
+        &mut self,
+        source: &mut impl TrayCommandSource,
+    ) -> Result<(), crate::tray::TrayRuntimeError> {
+        let recording = self.icon_state.recording;
+        let locale = source.tray_locale();
+        let (menu, tooltip) = if self.manual_dispatcher.is_some() {
+            let copy = crate::tray::localization::Localizer::for_locale(locale)
+                .map_err(|_| crate::tray::TrayRuntimeError::RenderFailed)?;
+            let shortcuts = self
+                .active_settings
+                .profile_snapshot()
+                .ok()
+                .and_then(|profile| profile.manual_hotkeys())
+                .unwrap_or_default();
+            (
+                build_manual_menu(recording, &copy, &shortcuts),
+                manual_tray_icon_tooltip(recording, &copy),
+            )
         } else {
-            tray_icon_tooltip(&self.icon_state)
-        }
+            (
+                build_menu(
+                    self.registry.as_ref(),
+                    self.icon_state.connection == TrayConnectionStatus::Connected,
+                    recording,
+                ),
+                tray_icon_tooltip(&self.icon_state),
+            )
+        };
+        let plan =
+            plan_menu_render(&menu).map_err(|_| crate::tray::TrayRuntimeError::RenderFailed)?;
+        source.apply_render_plan(&plan, &tooltip, tray_icon_variant(&self.icon_state))?;
+        self.commands = plan.commands;
+        self.rendered_locale = locale;
+        Ok(())
     }
 
     fn drain_source_events(source: &mut impl TrayCommandSource) -> Vec<TrayRuntimeEvent> {
         source.drain_events().unwrap_or_default()
+    }
+
+    fn menu_recording(&self, events: &AgentEventHub) -> (TrayRecordingStatus, Option<u64>) {
+        let recording = self.icon_state.recording;
+        let epoch = match recording {
+            TrayRecordingStatus::Recording | TrayRecordingStatus::Paused => {
+                events.desktop.active_recording_epoch()
+            }
+            _ => None,
+        };
+        (recording, epoch)
     }
 
     fn dispatch_source_events(
@@ -289,6 +328,7 @@ impl TrayWorker {
         shutdown_sender: &SyncSender<AgentShutdownSignal>,
         source: &mut impl TrayCommandSource,
     ) {
+        self.poll_discard(events, source);
         #[cfg(any(windows, test))]
         {
             for event in source_events {

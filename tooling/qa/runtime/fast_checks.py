@@ -14,8 +14,10 @@ CHECKS = [
 
 def main() -> int:
     checks = list(CHECKS)
-    if os.environ.get("SNIPTALE_QA_FAST_MODE") == "release":
-        checks.append(("environment advisory audit", ["tooling/qa/wrappers/environment-audit.sh"]))
+    mode = os.environ.get("SNIPTALE_QA_FAST_MODE")
+    if mode in {"release", "local-dependencies"}:
+        args = ["--local-dependencies"] if mode == "local-dependencies" else []
+        checks.append(("environment advisory audit", ["tooling/qa/wrappers/environment-audit.sh", *args]))
     return run_group(checks, Path(os.environ["SNIPTALE_QA_RUN_RECORD"]), Path(os.environ["SNIPTALE_QA_RUN_LOG"]), 2)
 
 

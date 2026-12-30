@@ -83,6 +83,95 @@ impl AssetPublishService {
         self.publish(&mut job, source)
     }
 
+    /// A recovered set may release a protected member only after reading its
+    /// exact destination. A previously published file can be missing by choice.
+    #[cfg(any(windows, test))]
+    pub(crate) fn publish_recording_member(
+        &self,
+        id: &AssetJobId,
+        leaf: &str,
+        destination: [u8; 32],
+        source: &mut dyn FinalizedArtifactSource,
+    ) -> Result<PublishReceipt, AssetPublishServiceError> {
+        use super::{AssetFormat, job::AssetJobState};
+        let mut job = self.load(id)?;
+        let invalid = AssetPublishServiceError::Store(AssetJobStoreError::InvalidJob);
+        if job.id() != id
+            || job.format() != AssetFormat::Mp4
+            || job.destination_stamp() != destination
+            || job.destination_leaf() != leaf
+            || job.state() == AssetJobState::Prepared
+        {
+            return Err(invalid);
+        }
+        let committed = job.state() == AssetJobState::Published;
+        job.prepare_recovery(source.total_bytes(), source.sha256())
+            .map_err(|_| invalid)?;
+        let existing =
+            super::recovery::existing_receipt(&job).map_err(AssetPublishServiceError::Publish)?;
+        if let Some(receipt) = existing {
+            if !committed {
+                job.begin_publish()
+                    .and_then(|()| job.mark_published())
+                    .map_err(|_| invalid)?;
+                self.store
+                    .save(&job)
+                    .map_err(AssetPublishServiceError::Store)?;
+            }
+            return Ok(receipt);
+        }
+        if committed {
+            return Err(invalid);
+        }
+        self.publish(&mut job, source)?;
+        super::recovery::existing_receipt(&job)
+            .map_err(AssetPublishServiceError::Publish)?
+            .ok_or(AssetPublishServiceError::Publish(
+                AssetPublishError::IntegrityMismatch,
+            ))
+    }
+
+    /// Reports a committed publication, without opening the user's destination or media.
+    #[cfg(any(windows, test))]
+    pub(crate) fn recorded_publication(
+        &self,
+        id: &AssetJobId,
+        format: super::AssetFormat,
+        bytes: u64,
+        sha256: &str,
+    ) -> Result<bool, AssetPublishServiceError> {
+        use super::job::AssetJobState;
+        let job = self.load(id)?;
+        if job.id() != id
+            || job.format() != format
+            || job.state() == AssetJobState::Prepared
+            || (job.state() != AssetJobState::BoundAwaitingArtifact
+                && (job.expected_bytes() != Some(bytes) || job.expected_sha256() != Some(sha256)))
+        {
+            return Err(AssetPublishServiceError::Store(
+                AssetJobStoreError::InvalidJob,
+            ));
+        }
+        Ok(job.state() == AssetJobState::Published)
+    }
+
+    /// Resolve a saved receipt against its original publication, even after a profile edit.
+    #[cfg(any(windows, test))]
+    pub(crate) fn published_destination(
+        &self,
+        id: &AssetJobId,
+    ) -> Option<super::ManualDestination> {
+        let job = self.load(id).ok()?;
+        if job.id() != id || job.state() != super::job::AssetJobState::Published {
+            return None;
+        }
+        super::ManualDestination::open(
+            job.destination_id().to_owned(),
+            PathBuf::from(job.destination_root()),
+        )
+        .ok()
+    }
+
     fn load(&self, job_id: &AssetJobId) -> Result<AssetJob, AssetPublishServiceError> {
         self.store
             .load(job_id)

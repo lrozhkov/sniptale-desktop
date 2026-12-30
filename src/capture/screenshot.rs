@@ -6,7 +6,7 @@ mod writer;
 
 use std::path::Path;
 
-use self::region::{ScreenshotFrameRequest, ScreenshotRegionSelector, UnsupportedRegionSelector};
+use self::region::{ScreenshotRegionSelector, UnsupportedRegionSelector};
 #[cfg(windows)]
 use self::writer::WindowsWicPngWriter;
 #[cfg(windows)]
@@ -73,7 +73,7 @@ pub(crate) struct CapturedScreenshotFrame {
 pub(crate) trait ScreenshotFrameProvider {
     fn capture_frame(
         &mut self,
-        request: ScreenshotFrameRequest<'_>,
+        request: &ScreenshotCaptureRequest,
     ) -> Result<CapturedScreenshotFrame, ScreenshotCaptureError>;
 }
 
@@ -174,16 +174,14 @@ where
         ) {
             return Err(ScreenshotCaptureError::UnsupportedDeliveryRoute);
         }
-        let selected_region = if request.mode == ScreenshotMode::Region {
-            Some(self.region_selector.select_region(request)?)
+        let frame = if request.mode == ScreenshotMode::Region {
+            let selection = self.region_selector.select_region(request)?;
+            composite::crop_bgra_frame(&selection.frozen, selection.bounds)?
         } else {
-            None
+            self.provider.capture_frame(request)?
         };
-        let frame = self.provider.capture_frame(ScreenshotFrameRequest {
-            request,
-            selected_region,
-        })?;
-        validate_raw_frame_bounds(frame.width, frame.height, frame.stride)?;
+        // The stored bounds and the encoded PNG must describe the same raster.
+        composite::validate_frame_for_bounds(&frame, frame.bounds)?;
         let capture_id = derived_media_id("capture", &request.operation_id);
         let filename = media_filename(&capture_id, TransferMediaFileKind::Png)
             .map_err(|_| ScreenshotCaptureError::TransferState)?;

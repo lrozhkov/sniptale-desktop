@@ -8,8 +8,9 @@ use std::{
 };
 
 use crate::recording::runtime::{
-    FinalizedRecordingArtifact, RecordingRuntimeError,
-    worker::{RecordingMediaPump, RecordingPumpState},
+    RecordingRuntimeError,
+    pause::PauseTimeline,
+    worker::{RecordingMediaPump, RecordingVideoSource},
 };
 
 use super::{
@@ -22,21 +23,34 @@ const RECORDING_IDLE_POLL_INTERVAL: Duration = Duration::from_millis(2);
 
 pub(super) fn run_windows_recording_worker(
     start: WindowsRecordingWorkerStart,
-    startup_tx: &mpsc::SyncSender<Result<(), RecordingRuntimeError>>,
+    startup_tx: &mpsc::SyncSender<Result<Option<i64>, RecordingRuntimeError>>,
     stop_requested: &AtomicBool,
     cancel_requested: &AtomicBool,
-    pause_requested: &AtomicBool,
+    timeline: &PauseTimeline,
     duration_ms: &AtomicU64,
-) -> Result<FinalizedRecordingArtifact, RecordingRuntimeError> {
+    barrier: Option<super::group::Barrier>,
+) -> Result<super::group::Finished, RecordingRuntimeError> {
     let mut artifact = start.artifact;
-    let components = create_worker_components(start);
+    let audio_format = start.audio.as_ref().map(|plan| plan.mix.target_format);
+    let grouped = barrier.is_some();
+    let mut announce = grouped;
+    let window = if grouped { start.window.clone() } else { None };
+    let mut interrupted = false;
+    let mut inspect_at = std::time::Instant::now();
+    let components = create_worker_components(start, barrier);
     match components {
         Ok((video, audio, sink)) => {
-            let _ = startup_tx.send(Ok(()));
-            let mut pump = RecordingMediaPump::new(video, audio, sink);
+            if !announce {
+                let _ = startup_tx.send(Ok(None));
+            }
+            let mut pump = RecordingMediaPump::new(video, audio, sink, audio_format);
             loop {
                 if cancel_requested.load(Ordering::Acquire) {
-                    return Ok(artifact);
+                    return Ok(super::group::Finished {
+                        artifact,
+                        origin: None,
+                        interrupted: true,
+                    });
                 }
                 if stop_requested.load(Ordering::Acquire) {
                     // Do not poll a live WASAPI endpoint after stop. The regular pump drains every
@@ -44,12 +58,33 @@ pub(super) fn run_windows_recording_worker(
                     // producing packets and block Media Foundation interleaving before Finalize.
                     break;
                 }
-                let state = if pause_requested.load(Ordering::Acquire) {
-                    RecordingPumpState::Paused
-                } else {
-                    RecordingPumpState::Active
+                if let Some(window) = window.as_ref()
+                    && std::time::Instant::now() >= inspect_at
+                {
+                    if window.ended() {
+                        interrupted = true;
+                        break;
+                    }
+                    // Capture checks content bounds on frames. This only handles a
+                    // closed or idle secondary window when no new frame arrives.
+                    inspect_at = std::time::Instant::now() + Duration::from_millis(100);
+                }
+                let progress = match pump.pump_once_with_timeline(timeline) {
+                    Ok(progress) => progress,
+                    Err(error) if grouped && !announce => {
+                        // Finalize already accepted samples. Other encoders continue.
+                        let _ = worker_error(error);
+                        interrupted = true;
+                        break;
+                    }
+                    Err(error) => return Err(worker_error(error)),
                 };
-                let progress = pump.pump_once_with_state(state).map_err(worker_error)?;
+                if announce && progress.video_samples > 0 {
+                    startup_tx
+                        .send(Ok(pump.video_origin()))
+                        .map_err(|_| RecordingRuntimeError::RuntimeFailed)?;
+                    announce = false;
+                }
                 if progress.video_samples == 0 && progress.audio_samples == 0 {
                     thread::sleep(RECORDING_IDLE_POLL_INTERVAL);
                 } else {
@@ -63,6 +98,7 @@ pub(super) fn run_windows_recording_worker(
             );
             artifact.duration_ms = pump.finalized_duration_ms(duration_ms.load(Ordering::Acquire));
             let (video, audio, mut sink) = pump.into_parts();
+            let origin = video.active_origin_100ns();
             drop(video);
             drop(audio);
             tracing::info!(
@@ -81,7 +117,11 @@ pub(super) fn run_windows_recording_worker(
                 phase = "recording-finalize-finish",
                 "recording sink finalization completed"
             );
-            Ok(artifact)
+            Ok(super::group::Finished {
+                artifact,
+                origin,
+                interrupted,
+            })
         }
         Err(error) => {
             let _ = startup_tx.send(Err(error));

@@ -15,7 +15,18 @@ ROOT = Path(__file__).resolve().parents[3]
 # Compare the complete standard text while ignoring whitespace. Output bytes remain unchanged.
 APACHE_2_STANDARD_SHA256 = "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
 APACHE_2_WORDS_SHA256 = "0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645"
+# Exact license inputs from the approved desktop-render manifest. See docs/oss/provenance.md.
+COMPOSITOR = (
+    ("@noble/hashes", "2.4.0", "MIT", "4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec"),
+    ("mediabunny", "1.61.6", "MPL-2.0", "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"),
+    ("zod", "4.6.7", "MIT", "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8"),
+)
+COMPOSITOR_PATHS = {
+    name: f"tooling/release/legal/compositor/{name.replace('/', '__')}-{version}.txt"
+    for name, version, _, _ in COMPOSITOR
+}
 INPUT_PATHS = (
+    *COMPOSITOR_PATHS.values(),
     "ui/package.json",
     "ui/package-lock.json",
     "ui/src/styles/fonts/golos-ui/golos-ui-vf.woff2",
@@ -230,6 +241,25 @@ def web_license_inputs(root: Path = ROOT) -> dict[str, list]:
     return result
 
 
+def compositor_license_inputs(root: Path = ROOT) -> dict[str, list]:
+    result: dict[str, list] = {"crates": [], "licenses": []}
+    for name, version, spdx, expected in COMPOSITOR:
+        content = (root / COMPOSITOR_PATHS[name]).read_bytes()
+        if sha256_bytes(content) != expected:
+            raise ValueError(f"compositor license differs from the approved manifest: {name}")
+        archive = f"{name.split('/')[-1]}-{version}.tgz"
+        package = {
+            "id": f"npm:{name}@{version}",
+            "name": name,
+            "version": version,
+            "source": f"https://registry.npmjs.org/{name}/-/{archive}",
+            "license": spdx,
+        }
+        result["crates"].append({"package": package})
+        result["licenses"].append({"id": spdx, "text": content.decode("utf-8"), "used_by": [{"crate": package}]})
+    return result
+
+
 def render_notices(raw: dict[str, Any], root: Path = ROOT) -> bytes:
     parts = [(root / "tooling/release/legal/third-party-notices.hbs").read_bytes(), b"\n"]
     for entry in raw["licenses"]:
@@ -249,9 +279,9 @@ def main() -> int:
     parser.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args()
     raw = json.loads(args.cargo_about_json.read_text(encoding="utf-8"))
-    web = web_license_inputs()
-    for field in ("crates", "licenses"):
-        raw[field].extend(web[field])
+    for inputs in (web_license_inputs(), compositor_license_inputs()):
+        for field in ("crates", "licenses"):
+            raw[field].extend(inputs[field])
     manifest, license_files = build_outputs(raw)
     write_outputs(args.output_dir, manifest, license_files)
     (args.output_dir / "THIRD_PARTY_NOTICES.md").write_bytes(render_notices(raw))

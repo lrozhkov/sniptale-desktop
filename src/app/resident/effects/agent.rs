@@ -96,6 +96,13 @@ impl AgentSideEffects {
 }
 
 impl NativeHostSideEffects for AgentSideEffects {
+    fn set_store(&self, target: &str) -> Option<&RecordingTransferStore> {
+        if self.extension_ingress_allowed() && self.browser_target_id.as_deref() == Some(target) {
+            self.recordings.as_ref()
+        } else {
+            None
+        }
+    }
     fn recording_attachment_manifest(
         &mut self,
         request: &crate::protocol::trajectory::ExtensionRecordingAttachmentManifestRequestMessage,

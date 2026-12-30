@@ -6,6 +6,5 @@ mod state;
 
 pub(crate) use disk::{RecoveredTempMedia, TempMediaDiskStore, TempStoreDiskError};
 pub(crate) use metadata::RecordingMediaMetadata;
-#[cfg(test)]
 pub(crate) use state::TempMediaState;
 pub(crate) use state::{StartupRecoveryDecision, TempMediaRecord, TempStoreError};

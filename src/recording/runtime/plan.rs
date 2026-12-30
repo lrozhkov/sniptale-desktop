@@ -34,10 +34,15 @@ pub(crate) struct RecordingAudioFacts {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RecordingAudioPlan {
+    pub(crate) selection: AudioSourceSelection,
+    pub(crate) mix: MixPlan,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RecordingRuntimePlan {
     pub(crate) source: RecordingSourceGeometry,
-    pub(crate) audio_selection: AudioSourceSelection,
-    pub(crate) mix: MixPlan,
+    pub(crate) audio: Option<RecordingAudioPlan>,
     pub(crate) encoder: EncoderPlan,
     pub(crate) effective_quality: NativeEffectiveQualitySettings,
 }
@@ -67,33 +72,18 @@ pub(crate) fn plan_recording_runtime(
     )
     .map_err(RecordingRuntimePlanError::Quality)?;
     let audio_mode = audio_source_mode(&request.requested_quality.audio_source_mode);
-    let audio_selection = select_sources(
-        AudioSourceRequest {
-            mode: audio_mode,
-            microphone_id: request.source.microphone_device_id.as_deref(),
-        },
-        audio_endpoints,
-    )
-    .map_err(RecordingRuntimePlanError::Audio)?;
-    let microphone = audio_input_spec(
-        audio_selection.microphone.as_ref(),
-        audio_facts.microphone_format,
-        audio_facts.microphone_clock_drift_ppm,
-        microphone_input_spec,
-    )?;
-    let system_loopback = audio_input_spec(
-        audio_selection.system_loopback.as_ref(),
-        audio_facts.system_loopback_format,
-        audio_facts.system_loopback_clock_drift_ppm,
-        system_loopback_input_spec,
-    )?;
-    let mix = plan_mix(
-        audio_mode,
-        microphone,
-        system_loopback,
-        audio_facts.target_format,
-    )
-    .map_err(RecordingRuntimePlanError::Mix)?;
+    let audio = request
+        .audio_levels
+        .map(|levels| {
+            plan_audio(
+                audio_mode,
+                request.source.microphone_device_id.as_deref(),
+                audio_endpoints,
+                audio_facts,
+                levels,
+            )
+        })
+        .transpose()?;
     let encoder = plan_encoder(
         EncoderRequest {
             width: source.width,
@@ -110,11 +100,53 @@ pub(crate) fn plan_recording_runtime(
 
     Ok(RecordingRuntimePlan {
         source,
-        audio_selection,
-        mix,
+        audio,
         encoder,
         effective_quality,
     })
+}
+
+fn plan_audio(
+    audio_mode: AudioSourceMode,
+    microphone_id: Option<&str>,
+    audio_endpoints: &[AudioEndpoint],
+    audio_facts: RecordingAudioFacts,
+    levels: crate::audio::RecordingLevels,
+) -> Result<RecordingAudioPlan, RecordingRuntimePlanError> {
+    let selection = select_sources(
+        AudioSourceRequest {
+            mode: audio_mode,
+            microphone_id,
+        },
+        audio_endpoints,
+    )
+    .map_err(RecordingRuntimePlanError::Audio)?;
+    let microphone = audio_input_spec(
+        selection.microphone.as_ref(),
+        audio_facts.microphone_format,
+        audio_facts.microphone_clock_drift_ppm,
+        microphone_input_spec,
+    )?;
+    let system_loopback = audio_input_spec(
+        selection.system_loopback.as_ref(),
+        audio_facts.system_loopback_format,
+        audio_facts.system_loopback_clock_drift_ppm,
+        system_loopback_input_spec,
+    )?;
+    let mut mix = plan_mix(
+        audio_mode,
+        microphone,
+        system_loopback,
+        audio_facts.target_format,
+    )
+    .map_err(RecordingRuntimePlanError::Mix)?;
+    if let Some(input) = &mut mix.microphone {
+        input.level_percent = levels.microphone;
+    }
+    if let Some(input) = &mut mix.system_loopback {
+        input.level_percent = levels.system;
+    }
+    Ok(RecordingAudioPlan { selection, mix })
 }
 
 fn audio_input_spec<F>(

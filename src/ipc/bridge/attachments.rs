@@ -8,6 +8,13 @@ use crate::protocol::{
 };
 
 pub(crate) trait AgentAttachmentReader: Send {
+    fn forward_set(
+        &self,
+        _grant: &crate::protocol::recording_set::ReadGrant,
+        _write: &mut dyn FnMut(&WireMessage) -> Result<(), BridgeForwardError>,
+    ) -> Result<(), BridgeForwardError> {
+        Err(BridgeForwardError::AttachmentRead)
+    }
     fn read_events(
         &mut self,
         _grant: &RecordingEventsReadGrant,

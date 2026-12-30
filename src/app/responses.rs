@@ -18,6 +18,9 @@ mod media_projection;
 mod outbound;
 mod ping;
 mod reconnect;
+#[cfg(any(windows, test))]
+mod recording_set;
+mod render;
 mod session;
 mod settings_sync;
 mod transfer;
@@ -80,12 +83,17 @@ pub(crate) fn responses_for_message(
     responses_for_message_with_effects(session, message, value, &mut effects)
 }
 
-pub(crate) fn responses_for_message_with_effects(
-    session: &mut NativeHostSession,
-    message: &WireMessage,
-    value: &Value,
-    effects: &mut impl NativeHostSideEffects,
-) -> Vec<Value> {
+fn admission_failure(session: &NativeHostSession, message: &WireMessage) -> Option<Value> {
+    if !session.handshake_accepted
+        && !matches!(
+            message,
+            WireMessage::ExtensionHello(_) | WireMessage::ExtensionControllerAcquire(_)
+        )
+    {
+        return Some(handshake_refusal(
+            crate::protocol::OperationalErrorKind::UnsupportedCapability,
+        ));
+    }
     if session.desktop_owned()
         && matches!(
             message,
@@ -95,7 +103,7 @@ pub(crate) fn responses_for_message_with_effects(
                 | WireMessage::ExtensionRecordingControlCommand(_)
         )
     {
-        return vec![operation_failed(OperationFailure {
+        return Some(operation_failed(OperationFailure {
             controller_lease_id: session.controller_lease_id.as_deref(),
             operation: OperationFailedOperation::SettingsSync,
             operation_id: None,
@@ -103,7 +111,19 @@ pub(crate) fn responses_for_message_with_effects(
             kind: crate::protocol::OperationalErrorKind::UnsupportedCapability,
             message: Some("Capture and recording are controlled in Desktop settings"),
             occurred_at_epoch_ms: session.current_epoch_ms(),
-        })];
+        }));
+    }
+    None
+}
+
+pub(crate) fn responses_for_message_with_effects(
+    session: &mut NativeHostSession,
+    message: &WireMessage,
+    value: &Value,
+    effects: &mut impl NativeHostSideEffects,
+) -> Vec<Value> {
+    if let Some(failure) = admission_failure(session, message) {
+        return vec![failure];
     }
     #[cfg(any(windows, test))]
     if let Some(responses) = attachments::responses(session, message, effects) {
@@ -113,15 +133,23 @@ pub(crate) fn responses_for_message_with_effects(
     if let Some(responses) = events_attachments::responses(session, message, effects) {
         return responses;
     }
+    #[cfg(any(windows, test))]
+    if let Some(values) = recording_set::responses(session, message, effects) {
+        return values;
+    }
     if let Some(inputs) = TransferInputs::from_message(message) {
         return transfer_responses(session, inputs, effects);
     }
 
     match message {
-        WireMessage::ExtensionHello(hello) => handshake::hello_responses(session, hello),
-        WireMessage::ExtensionControllerAcquire(acquire) => {
-            controller_acquire_responses(session, acquire, effects)
-        }
+        WireMessage::ExtensionHello(hello) => handshake::hello_responses(session, hello, effects),
+        WireMessage::ExtensionRenderRequest(request) => render::responses(session, request),
+        WireMessage::ExtensionControllerAcquire(acquire) => controller_acquire_responses(
+            session,
+            acquire,
+            controller::Acquisition::Browser(&acquire.reason),
+            effects,
+        ),
         WireMessage::ExtensionSettingsSync(settings) => {
             settings_sync_message_responses(session, settings, value, effects)
         }
@@ -129,7 +157,12 @@ pub(crate) fn responses_for_message_with_effects(
             ping_responses(session, &ping.nonce, ping.sent_at_epoch_ms, effects)
         }
         WireMessage::ExtensionTrayActionResult(result) => {
-            tray_result::handle_tray_action_result(result.accepted, effects);
+            if session
+                .validate_active_lease(&result.controller_lease_id, session.current_epoch_ms())
+                .is_valid()
+            {
+                tray_result::handle_tray_action_result(result.accepted, effects);
+            }
             Vec::new()
         }
         WireMessage::ExtensionScreenshotCaptureCommand(command) => command_responses(
@@ -266,13 +299,30 @@ fn command_responses(
 }
 
 fn transfer_responses(
-    session: &NativeHostSession,
+    session: &mut NativeHostSession,
     inputs: TransferInputs<'_>,
     effects: &mut impl NativeHostSideEffects,
 ) -> Vec<Value> {
     let now_epoch_ms = session.current_epoch_ms();
     let lease_validation = session.validate_active_lease(inputs.controller_lease_id, now_epoch_ms);
-    transfer_response(lease_validation, now_epoch_ms, inputs, effects)
+    let responses = transfer_response(lease_validation, now_epoch_ms, inputs, effects);
+    #[cfg(any(windows, test))]
+    if session.desktop_owned()
+        && responses.is_empty()
+        && matches!(
+            inputs.action,
+            transfer::TransferAction::ScreenshotAck(_)
+                | transfer::TransferAction::ScreenshotReject { .. }
+        )
+    {
+        desktop_settings::screenshot_finished(session, inputs.operation_id);
+    }
+    responses
+}
+
+pub(in crate::app) fn handshake_refusal(kind: crate::protocol::OperationalErrorKind) -> Value {
+    let message = kind.descriptor().default_message;
+    handshake_failure(HandshakeFailure { kind, message }, None)
 }
 
 fn handshake_failure(failure: HandshakeFailure, operation_id: Option<&str>) -> Value {

@@ -2,7 +2,11 @@
 #![cfg(windows)]
 #![allow(unsafe_code)]
 
-use std::{ptr::null_mut, slice};
+use std::{
+    ptr::null_mut,
+    slice,
+    time::{Duration, Instant},
+};
 
 use windows::{
     Win32::{
@@ -62,6 +66,9 @@ pub(crate) struct WindowsWasapiPcmSource {
     block_align: usize,
     buffer_frames: u32,
     timeline: CaptureTimeline,
+    loopback_period: Option<Duration>,
+    started_at: Instant,
+    last_packet: Instant,
     pending_packet: Option<Vec<u8>>,
     metrics: CaptureMetrics,
     started: bool,
@@ -70,6 +77,16 @@ pub(crate) struct WindowsWasapiPcmSource {
 }
 
 impl WindowsWasapiPcmSource {
+    pub(crate) fn align_start(
+        &mut self,
+        now: Instant,
+        qpc_100ns: i64,
+    ) -> Result<(), WindowsWasapiPcmError> {
+        self.timeline
+            .align_start(now.duration_since(self.started_at), qpc_100ns)
+            .map_err(|_| WindowsWasapiPcmError::InvalidPacketTimeline)
+    }
+
     pub(crate) fn open_microphone(
         endpoint: &AudioEndpoint,
         format: PcmFormat,
@@ -127,9 +144,13 @@ impl WindowsWasapiPcmSource {
         // client owned by the same audio stream.
         let capture_client: IAudioCaptureClient = unsafe { audio_client.GetService() }
             .map_err(|error| WindowsWasapiPcmError::CaptureClientUnavailable(hresult(error)))?;
+        let loopback_period = (kind == AudioInputKind::SystemLoopback)
+            .then(|| shared_period(&audio_client))
+            .transpose()?;
         // SAFETY: starts the initialized shared-mode capture stream; stopped in Drop.
         unsafe { audio_client.Start() }
             .map_err(|error| WindowsWasapiPcmError::StartFailed(hresult(error)))?;
+        let started_at = Instant::now();
 
         Ok(Self {
             _apartment: apartment,
@@ -140,6 +161,9 @@ impl WindowsWasapiPcmSource {
             block_align,
             buffer_frames,
             timeline,
+            loopback_period,
+            started_at,
+            last_packet: started_at,
             pending_packet: None,
             metrics: CaptureMetrics::default(),
             started: true,
@@ -147,10 +171,38 @@ impl WindowsWasapiPcmSource {
     }
 }
 
+fn shared_period(client: &IAudioClient) -> Result<Duration, WindowsWasapiPcmError> {
+    let mut ticks = 0_i64;
+    // SAFETY: the initialized client writes its default period to a live local during this call.
+    unsafe { client.GetDevicePeriod(Some(&raw mut ticks), None) }
+        .map_err(|error| WindowsWasapiPcmError::InitializeFailed(hresult(error)))?;
+    u64::try_from(ticks)
+        .ok()
+        .filter(|value| *value != 0)
+        .and_then(|value| value.checked_mul(100))
+        .map(Duration::from_nanos)
+        .ok_or(WindowsWasapiPcmError::InvalidPacketTimeline)
+}
+
 impl PcmChunkSource for WindowsWasapiPcmSource {
     fn next_pcm_chunk(&mut self) -> Result<PcmSourcePoll, PcmSourceError> {
-        self.read_next_packet()
-            .map_err(|_| PcmSourceError::Source(self.kind))
+        // Consume any pre-roll in bounded batches without waiting on the other endpoint.
+        for _ in 0..16 {
+            let packet = self
+                .read_next_packet()
+                .map_err(|_| PcmSourceError::Source(self.kind))?;
+            let PcmSourcePoll::Chunk(chunk) = packet else {
+                return Ok(packet);
+            };
+            let aligned = self
+                .timeline
+                .aligned_chunk(chunk)
+                .map_err(|_| PcmSourceError::Source(self.kind))?;
+            if aligned != PcmSourcePoll::Pending {
+                return Ok(aligned);
+            }
+        }
+        Ok(PcmSourcePoll::Pending)
     }
 }
 
@@ -164,8 +216,9 @@ impl WindowsWasapiPcmSource {
             .map_err(|error| WindowsWasapiPcmError::PacketReadFailed(hresult(error)))?;
         if packet_frames == 0 {
             self.metrics.observe_pending();
-            return Ok(PcmSourcePoll::Pending);
+            return self.idle_poll();
         }
+        self.last_packet = Instant::now();
 
         let mut data = null_mut();
         let mut frames = 0_u32;

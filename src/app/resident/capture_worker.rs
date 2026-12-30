@@ -98,8 +98,9 @@ pub(super) fn run_capture_worker(
                 | WorkerCommand::DiscardRecordingTelemetry { .. }
                 | WorkerCommand::SnapshotRecordingTelemetry { .. }
                 | WorkerCommand::PrepareManualAsset { .. }
+                | WorkerCommand::PublishManualSet(_)
                 | WorkerCommand::PublishManualAsset { .. }
-                | WorkerCommand::RecoverPendingAssets
+                | WorkerCommand::RecoverPendingAssets(_)
                 | WorkerCommand::ChooseMediaDestination { .. },
             ) => {}
             #[cfg(test)]
@@ -143,13 +144,33 @@ fn run_capture_command(
                 if let ScreenshotCaptureEvent::Completed(completion) = &event
                     && let Some(asset_job_id) = completion.delivery_route.local_asset_job_id()
                 {
-                    agent_events.desktop.advance(
-                        &request.operation_id,
-                        crate::tray::desktop::model::CapturePhase::Saving,
-                    );
-                    if enqueue_manual_asset_publish(asset_sender, completion, asset_job_id).is_err()
-                    {
-                        agent_events.desktop.fail_save(&request.operation_id);
+                    if matches!(
+                        completion.delivery_route,
+                        DeliveryRoute::DesktopDelivery {
+                            ask_after_capture: true,
+                            ..
+                        }
+                    ) {
+                        agent_events.desktop.awaiting_result(&request.operation_id);
+                        #[cfg(windows)]
+                        if let Some(session) = agent_events
+                            .desktop_session
+                            .lock()
+                            .ok()
+                            .and_then(|session| session.clone())
+                        {
+                            session.show_result(false);
+                        }
+                    } else {
+                        agent_events.desktop.advance(
+                            &request.operation_id,
+                            crate::tray::desktop::model::CapturePhase::Saving,
+                        );
+                        if enqueue_manual_asset_publish(asset_sender, completion, asset_job_id)
+                            .is_err()
+                        {
+                            agent_events.desktop.fail_save(&request.operation_id);
+                        }
                     }
                 }
                 if let Some(event) = screenshot_command_event(event, extension_controller_lease_id)

@@ -118,6 +118,47 @@ fn active_window_source_reports_specific_uncapturable_states() {
 }
 
 #[test]
+fn window_screenshot_accepts_only_the_visible_frame_inside_the_desktop()
+-> Result<(), SourceResolveError> {
+    use crate::capture::sources::resolve_window_screenshot;
+
+    let mut context = source_context();
+    let outer = PhysicalRect::new(-8, -8, 1936, 1056).map_err(SourceResolveError::Coordinate)?;
+    let visible = PhysicalRect::new(0, 0, 1920, 1040).map_err(SourceResolveError::Coordinate)?;
+    context.active_window = Some(WindowSnapshot {
+        bounds: outer,
+        capture_state: WindowCaptureState::Capturable,
+    });
+    assert_eq!(
+        resolve_window_screenshot(context.clone(), visible)?.bounds,
+        visible
+    );
+    for outside in [
+        PhysicalRect { y: -1, ..visible },
+        PhysicalRect { x: -9, ..visible },
+    ] {
+        assert_eq!(
+            resolve_window_screenshot(context.clone(), outside),
+            Err(SourceResolveError::ActiveWindowUncapturable)
+        );
+    }
+    context.active_window = Some(WindowSnapshot {
+        bounds: outer,
+        capture_state: WindowCaptureState::Protected,
+    });
+    assert_eq!(
+        resolve_window_screenshot(context.clone(), visible),
+        Err(SourceResolveError::ActiveWindowProtected)
+    );
+    context.active_window = None;
+    assert_eq!(
+        resolve_window_screenshot(context, visible),
+        Err(SourceResolveError::ActiveWindowUnavailable)
+    );
+    Ok(())
+}
+
+#[test]
 fn active_window_source_fails_when_outside_desktop() {
     let mut context = source_context();
 

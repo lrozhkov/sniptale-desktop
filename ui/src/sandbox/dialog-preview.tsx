@@ -9,11 +9,15 @@ export function DialogPreview() {
   const client = useMemo<PromptClient>(() => {
     const query = new URLSearchParams(location.search);
     const kind = query.get('kind');
-    const content:PromptContent = kind === 'destination' ? {kind:'destination', localSaved:false, targets:query.has('expanded') ? Array.from({length:16}, (_, i) => `Browser ${i + 1} — ${'Long destination name '.repeat(3)}`) : ['Chrome', 'Firefox']}
-      : kind === 'quit-recording' ? {kind:'quit-recording'}
-        : {kind:'connection', extension:'Sniptale extension', launcher:'Google Chrome', category:'browser'};
+    const content:PromptContent = kind === 'destination' ? {kind:'destination', localSaved:query.has('saved'), targets:query.has('empty') ? [] : query.has('expanded') ? Array.from({length:16}, (_, i) => `Browser ${i + 1} — ${'Long destination name '.repeat(3)}`) : ['Chrome', 'Firefox']}
+      : kind === 'export-job' || kind === 'restore-export' || kind === 'discard-export' ? {kind, profile:'Chrome — Test profile'}
+      : kind === 'quit-recording' || kind === 'discard-recording' ? {kind}
+        : {kind:'connection', extension:'extension:aaaaaaaa...', launcher:query.has('expanded') ? 'a'.repeat(252)+'.exe' : 'chrome.exe', category:'browser'};
     return {snapshot:async () => { if (query.has('failure')) throw new Error('Fixture unavailable'); return {generation:1, content}; },
-      reply:async (_, choice) => { document.documentElement.dataset.promptChoice = String(choice); },
+      reply:async (_, choice) => {
+        if (query.has('expired')) throw new Error('Fixture expired');
+        document.documentElement.dataset.promptChoice = String(choice);
+      },
       dismiss:async () => { document.documentElement.dataset.promptChoice = '0'; }};
   }, []);
   return <><span className="dialog-preview-label">{t('web-preview')}</span><ApplicationDialog client={client} /></>;

@@ -1,7 +1,17 @@
 //! Windows Graphics Capture session owner.
 
 #[cfg(any(windows, test))]
+mod outline;
+#[cfg(any(windows, test))]
 mod recording_owner;
+#[cfg(any(windows, test))]
+mod window;
+#[cfg(windows)]
+pub(crate) use self::windows::PreparedWindow;
+#[cfg(all(windows, not(test)))]
+pub(crate) use self::windows::recordable_windows;
+#[cfg(any(windows, test))]
+pub(crate) use window::{WindowBinding, WindowPreset};
 #[cfg(windows)]
 mod windows;
 

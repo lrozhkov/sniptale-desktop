@@ -26,6 +26,15 @@ impl std::fmt::Debug for NativeTrajectoryAttachmentReader {
 }
 
 impl AgentAttachmentReader for NativeTrajectoryAttachmentReader {
+    fn forward_set(
+        &self,
+        grant: &crate::protocol::recording_set::ReadGrant,
+        write: &mut dyn FnMut(&WireMessage) -> Result<(), BridgeForwardError>,
+    ) -> Result<(), BridgeForwardError> {
+        let store = crate::recording::RecordingTransferStore::open_default()
+            .map_err(|_| BridgeForwardError::AttachmentRead)?;
+        super::recording_set::forward(&store, grant, write)
+    }
     fn read_events(
         &mut self,
         grant: &RecordingEventsReadGrant,

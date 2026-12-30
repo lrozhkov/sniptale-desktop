@@ -21,8 +21,8 @@ if (Test-Path -LiteralPath "ui/dist") { throw "alpha frontend output must be a n
 Copy-Item -LiteralPath (Join-Path $QaProof "frontend") -Destination "ui/dist" -Recurse
 if ($Tag -notmatch '^v(0\.\d+\.\d+)-alpha\.[1-9][0-9]*$') { throw "invalid alpha tag" }
 $version = $Matches[1]
-$cargoText = Get-Content Cargo.toml -Raw
-if ($cargoText -notmatch '(?m)^version = "([^"]+)"' -or $Matches[1] -ne $version) {
+$declaredVersion = & python tooling/release/windows/product_version.py
+if ($LASTEXITCODE -ne 0 -or $declaredVersion -cne $version) {
   throw "alpha tag version must match Cargo.toml"
 }
 if (Test-Path -LiteralPath $Output) { throw "alpha output must be a new directory" }
@@ -59,6 +59,7 @@ $wixVersion = $versions.windows.wix
 Remove-Item Env:SNIPTALE_DEV_LOCAL_BROWSER_TRUST -ErrorAction SilentlyContinue
 $env:SNIPTALE_INSTALL_CHANNEL = "dev"
 $env:SNIPTALE_RELEASE_FLAVOR = "alpha"
+$env:SNIPTALE_BUILD_TAG = $Tag
 $env:SNIPTALE_ALLOWED_EXTENSION_ORIGIN = "chrome-extension://pcegkgbagkiagakmfjchgfgheepkllda/"
 $env:SNIPTALE_WINDOWS_RESOURCES = "require"
 $env:CARGO_INCREMENTAL = "0"
@@ -78,6 +79,10 @@ Copy-Item target/x86_64-pc-windows-msvc/release/sniptale-native-agent.exe $exe
 if ($LASTEXITCODE -ne 0) { throw "Windows resource verification failed" }
 & python tooling/release/windows/verify_windows_dependencies.py $exe
 if ($LASTEXITCODE -ne 0) { throw "standalone Windows dependency verification failed" }
+$runtime = & $exe --version-json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $runtime.processMode -cne "version-json") {
+  throw "Built EXE did not report its version"
+}
 $manifest = (Get-Content installer/native-host/dev.json.template -Raw).
   Replace("{{SNIPTALE_NATIVE_AGENT_EXE}}", "sniptale-native-agent.exe").
   Replace("{{SNIPTALE_DEV_EXTENSION_ORIGIN}}", $env:SNIPTALE_ALLOWED_EXTENSION_ORIGIN)
@@ -99,6 +104,7 @@ Remove-Item (Join-Path $out "*.wixpdb") -ErrorAction SilentlyContinue
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File tooling/release/windows/verify_msi_identity.ps1 -Msi $msi -ExpectedProductVersion $version
 if ($LASTEXITCODE -ne 0) { throw "MSI identity rejected" }
 $facts = [ordered]@{
+  versionJson = $runtime
   rustc = (& rustc --version); cargo = (& cargo --version); wix = $wixVersion
   windows_sdk = $windowsTools.Sdk; windows_sdk_package = $windowsTools.SdkPackage
   rustflags = $env:RUSTFLAGS
@@ -106,7 +112,7 @@ $facts = [ordered]@{
   dotnet = (& dotnet --version); python = (& python --version)
   runnerImage = $env:ImageVersion; osBuild = [Environment]::OSVersion.Version.ToString()
 }
-[IO.File]::WriteAllText((Join-Path $out "build-environment.json"), ($facts | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText((Join-Path $out "build-environment.json"), ($facts | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
 & python tooling/release/windows/alpha_artifacts.py seal $out --commit $commit --tag $Tag
 if ($LASTEXITCODE -ne 0) { throw "alpha artifact sealing failed" }
 Write-Output "alpha package complete"

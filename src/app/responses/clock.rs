@@ -7,7 +7,6 @@ pub(super) enum SessionEpochSource {
     System,
 }
 
-#[cfg(not(test))]
 pub(super) fn system_epoch_ms() -> u64 {
     match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
         Ok(duration) => u64::try_from(duration.as_millis())

@@ -12,10 +12,10 @@ The stable product owner set is `app`, `protocol`, `ipc`, `settings`, `assets`, 
 - `tray/**` owns shell presentation, native consent, menu input, notices, and the settings-window adapter. It projects typed state and never validates or persists settings.
 - `hotkeys/**` owns global hotkey registration and dispatch from the Desktop-owned profile.
 - `capture/**` owns screenshot source resolution, region selection, Windows Graphics Capture, PNG encoding, geometry, and screenshot temp-store orchestration.
-- `recording/**` owns recording state, encoder lifecycle, quality application, disk pressure, MP4 finalization, and recording temp state.
+- `recording/**` owns recording state, encoder lifecycle, quality application, disk pressure, MP4 finalization, recording temp state and the offline pipeline in [ADR 0010](adr/0010-background-rendering.md).
 - `audio/**` owns endpoint discovery, microphone and loopback capture, PCM mixing, resampling, and drift handling.
 - `telemetry/**` owns recording-only keyboard/mouse hooks and sanitization. It never emits typed text.
-- `transfer/**` owns media-key protection, bounded reads, base64 chunks, hashes, per-media browser assignment, browser-transfer progression, retention, and cleanup.
+- `transfer/**` owns media-key protection, bounded reads, base64 chunks, hashes, per-media browser assignment, browser-transfer progression, protected export jobs, retention and cleanup.
 - `install/**` owns runtime install identity and stable Desktop client identity, manifests, autostart, signatures, ACL assessment, registration repair assessment, and pipe-secret provisioning.
 - `diagnostics/**` owns redacted logs, health checks, observability summaries, crash categories, doctor output, and support bundles. It never receives raw media payloads.
 

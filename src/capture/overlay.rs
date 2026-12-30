@@ -1,5 +1,7 @@
 //! Freeze and region selection overlay owner.
 
+#[cfg(any(windows, test))]
+mod preview;
 #[cfg(windows)]
 mod windows_region;
 
@@ -69,15 +71,7 @@ pub(crate) enum OverlayEvent {
     Confirm,
     #[cfg(windows)]
     Cancel,
-    #[cfg(test)]
     DisplayChanged,
-    #[cfg_attr(
-        any(windows, test),
-        expect(
-            dead_code,
-            reason = "shutdown event is reserved for overlay owner teardown"
-        )
-    )]
     Shutdown,
 }
 
@@ -86,7 +80,6 @@ pub(crate) enum OverlayEvent {
 pub(crate) enum OverlayCancelReason {
     #[cfg(windows)]
     UserCancelled,
-    #[cfg(test)]
     DisplayChanged,
     Shutdown,
 }
@@ -130,7 +123,6 @@ impl RegionOverlayState {
             OverlayEvent::Confirm => self.confirm(),
             #[cfg(windows)]
             OverlayEvent::Cancel => self.cancel(OverlayCancelReason::UserCancelled),
-            #[cfg(test)]
             OverlayEvent::DisplayChanged => self.cancel(OverlayCancelReason::DisplayChanged),
             OverlayEvent::Shutdown => self.cancel(OverlayCancelReason::Shutdown),
         }

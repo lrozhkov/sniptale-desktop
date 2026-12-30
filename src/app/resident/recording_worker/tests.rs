@@ -718,3 +718,43 @@ fn queued_ui_discard_cannot_target_a_replacement_recording_even_with_stale_proje
 
 #[path = "progress_tests.rs"]
 mod progress;
+
+#[test]
+fn canceled_group_cannot_publish_an_old_completion() -> Result<(), Box<dyn std::error::Error>> {
+    use super::manual_asset::enqueue_manual_recording_publish;
+    use crate::{
+        protocol::DeliveryRoute,
+        recording::{ManualRecordingFinalizedEvent, RecordingTransferStore, SetToken},
+    };
+    let temp = tempfile::tempdir()?;
+    let store = RecordingTransferStore::open_with_default_config(temp.path())
+        .map_err(|_| std::io::Error::other("store"))?;
+    let token = SetToken::fixture().ok_or("invalid token fixture")?;
+    let key = token.primary();
+    let mut event = ManualRecordingFinalizedEvent {
+        set: Some(token),
+        recording_id: key.recording(),
+        asset_job_id: key.job(),
+        delivery_route: DeliveryRoute::ExtensionTransfer,
+    };
+    let (tx, rx) = mpsc::sync_channel(1);
+    assert!(enqueue_manual_recording_publish(Some(&tx), &event).is_err());
+    event.delivery_route = DeliveryRoute::DesktopDelivery {
+        asset_job_id: key.job(),
+        target_id: None,
+        ask_after_capture: false,
+    };
+    event.recording_id = "stale".to_owned();
+    assert!(enqueue_manual_recording_publish(Some(&tx), &event).is_err());
+    assert!(rx.try_recv().is_err());
+    event.recording_id = key.recording();
+    enqueue_manual_recording_publish(Some(&tx), &event)
+        .map_err(|()| std::io::Error::other("enqueue"))?;
+    let WorkerCommand::PublishManualSet(queued) = rx.try_recv()? else {
+        return Err("unexpected command".into());
+    };
+    assert_eq!(queued, token);
+    assert!(store.open_set(queued).is_err());
+    assert!(!temp.path().join("groups").exists());
+    Ok(())
+}

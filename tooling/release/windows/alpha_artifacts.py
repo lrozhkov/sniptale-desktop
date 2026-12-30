@@ -12,6 +12,8 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+from product_version import numeric
+
 ROOT = Path(__file__).resolve().parents[3]
 ORIGIN = "chrome-extension://pcegkgbagkiagakmfjchgfgheepkllda/"
 PROOF_FILES = {"sbom.spdx.json", "cargo-audit.json", "cargo-deny.txt", "qa-proof.json"}
@@ -98,10 +100,39 @@ def frontend_files(directory: Path) -> dict[str, str]:
 
 
 def version_tag(tag: str) -> str:
-    match = re.fullmatch(r"v(0\.\d+\.\d+)-alpha\.([1-9][0-9]*)", tag)
+    match = re.fullmatch(r"v(0\.[0-9]+\.[0-9]+)-alpha\.([1-9][0-9]{0,19})", tag)
     if not match:
         raise ValueError("expected v0.X.Y-alpha.N")
+    numeric(match[1])
     return match[1]
+
+
+def verify_runtime(runtime: dict, provenance: dict) -> None:
+    version = version_tag(provenance["tag"])
+    build = runtime.get("build")
+    keys = ("runId", "runNumber", "runAttempt")
+    if any(
+        not isinstance(provenance.get(key), str) or not re.fullmatch(r"[1-9][0-9]{0,19}", provenance[key])
+        for key in keys
+    ):
+        raise ValueError("invalid Actions build identity")
+    label = (
+        f"{provenance['tag'][1:]} · #{provenance['runNumber']}.{provenance['runAttempt']} · {provenance['commit'][:10]}"
+    )
+    if (
+        runtime.get("processMode") != "version-json"
+        or runtime.get("platformKind") != "windows"
+        or runtime.get("appVersion") != version
+        or runtime.get("installerVersion") != version
+        or not isinstance(build, dict)
+        or build.get("label") != label
+        or build.get("sha") != provenance["commit"]
+        or build.get("sourceState") != "clean"
+        or build.get("stage") != provenance["tag"].split("-", 1)[1]
+        or build.get("installChannel") != provenance["channel"]
+        or any(build.get(key) != provenance[key] for key in keys)
+    ):
+        raise ValueError("EXE version or original build differs from alpha provenance")
 
 
 def make_proof(output: Path) -> None:
@@ -117,6 +148,7 @@ def make_proof(output: Path) -> None:
             and (owner != "qa:static-analysis" or record.get("mode") == "default")
             and (owner != "qa:checkpoint" or record.get("mode") == "full")
             and (owner != "qa:fast" or record.get("mode") == "release")
+            and (owner != "qa:environment-audit" or record.get("mode") == "default")
             and record.get("status") == "all-passed"
             and record.get("exitCode") == 0
             and source.get("revision") == commit
@@ -144,6 +176,7 @@ def make_proof(output: Path) -> None:
             "gates": accepted,
             "files": files(output),
             "runId": os.environ.get("GITHUB_RUN_ID", "local"),
+            "runNumber": os.environ.get("GITHUB_RUN_NUMBER", "local"),
             "runAttempt": os.environ.get("GITHUB_RUN_ATTEMPT", "local"),
         },
     )
@@ -181,9 +214,12 @@ def seal(directory: Path, commit: str, tag: str) -> None:
     proof = verify_proof(directory / "qa", commit)
     if proof["tree"] != git("rev-parse", "HEAD^{tree}"):
         raise ValueError("QA source tree mismatch")
-    if proof.get("runId") != os.environ.get("GITHUB_RUN_ID", "local") or proof.get("runAttempt") != os.environ.get(
-        "GITHUB_RUN_ATTEMPT", "local"
-    ):
+    producer = {
+        "runId": os.environ.get("GITHUB_RUN_ID"),
+        "runNumber": os.environ.get("GITHUB_RUN_NUMBER"),
+        "runAttempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+    }
+    if any(proof.get(key) != value or not value for key, value in producer.items()):
         raise ValueError("QA producer run or attempt mismatch")
     write_json(
         directory / "provenance.json",
@@ -200,8 +236,7 @@ def seal(directory: Path, commit: str, tag: str) -> None:
             "extensionOrigin": ORIGIN,
             "scope": "manual-only",
             "target": "x86_64-pc-windows-msvc",
-            "runId": os.environ.get("GITHUB_RUN_ID", "local"),
-            "runAttempt": os.environ.get("GITHUB_RUN_ATTEMPT", "local"),
+            **producer,
             "repository": "lrozhkov/sniptale-desktop",
             "files": files(directory),
         },
@@ -251,8 +286,9 @@ def verify_bundle(directory: Path, commit: str, tag: str) -> dict:
     proof = verify_proof(directory / "qa", commit)
     if proof["tree"] != provenance.get("tree"):
         raise ValueError("QA/package tree mismatch")
-    if proof.get("runId") != provenance.get("runId") or proof.get("runAttempt") != provenance.get("runAttempt"):
+    if any(proof.get(key) != provenance.get(key) for key in ("runId", "runNumber", "runAttempt")):
         raise ValueError("QA/package producer identity mismatch")
+    verify_runtime(read_json(directory / "build-environment.json")["versionJson"], provenance)
     allowed = {
         f"SniptaleNativeAgent-dev-{version}.msi",
         "sniptale-native-agent.exe",

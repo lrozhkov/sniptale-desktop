@@ -71,6 +71,9 @@
             "tooling/configs/qa/tool-versions.json",
             "tooling/qa/fixtures/licenses/apache-2.0.txt",
             "tooling/qa/wrappers/licenses.sh",
+            "tooling/release/legal/compositor/@noble__hashes-2.4.0.txt",
+            "tooling/release/legal/compositor/mediabunny-1.61.6.txt",
+            "tooling/release/legal/compositor/zod-4.6.7.txt",
             "tooling/release/legal/generate_dependency_licenses.py",
             "tooling/release/legal/third-party-notices.hbs",
             "ui/package-lock.json",
@@ -97,6 +100,18 @@
             },
             "tooling/configs/qa/tool-versions.json": {
               "type": "string"
+            },
+            "tooling/release/legal/compositor/@noble__hashes-2.4.0.txt": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "tooling/release/legal/compositor/mediabunny-1.61.6.txt": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "tooling/release/legal/compositor/zod-4.6.7.txt": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
             },
             "tooling/release/legal/third-party-notices.hbs": {
               "type": "string"
@@ -261,7 +276,9 @@
             "stale-or-missing-controller-lease",
             "unsupported-protocol-version",
             "unsupported-settings-version",
-            "recording-events-keyboard-hold"
+            "recording-events-keyboard-hold",
+            "render-jobs-v1",
+            "recording-set-v1"
           ],
           "additionalProperties": false,
           "properties": {
@@ -317,6 +334,12 @@
               "type": "string"
             },
             "recording-events-keyboard-hold": {
+              "type": "string"
+            },
+            "render-jobs-v1": {
+              "type": "string"
+            },
+            "recording-set-v1": {
               "type": "string"
             }
           }
@@ -387,7 +410,17 @@
         "NativeTrayActionRegistry",
         "RecordingEventsBlock",
         "RecordingEventsDescriptor",
-        "RecordingEventsReceipt"
+        "RecordingEventsReceipt",
+        "ExtensionRenderRequestMessage",
+        "AppRenderReplyMessage",
+        "AppRecordingSetOfferMessage",
+        "ExtensionRecordingSetRequestMessage",
+        "AppRecordingSetChunkMessage",
+        "ExtensionRecordingSetAckMessage",
+        "ExtensionRecordingSetRejectMessage",
+        "AppRecordingSetWithdrawMessage",
+        "ExtensionRecordingSetHistoryMessage",
+        "AppRecordingSetHistoryMessage"
       ],
       "additionalProperties": false,
       "properties": {
@@ -4450,6 +4483,384 @@
               }
             }
           }
+        },
+        "ExtensionRenderRequestMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "protocolVersion",
+            "protocol",
+            "requestId",
+            "connectionId",
+            "type",
+            "request"
+          ],
+          "properties": {
+            "protocolVersion": {
+              "type": "integer"
+            },
+            "protocol": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "connectionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "request": {
+              "type": "object"
+            }
+          }
+        },
+        "AppRenderReplyMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "protocolVersion",
+            "protocol",
+            "requestId",
+            "connectionId",
+            "type",
+            "reply"
+          ],
+          "properties": {
+            "protocolVersion": {
+              "type": "integer"
+            },
+            "protocol": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "connectionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "reply": {
+              "type": "object"
+            }
+          }
+        },
+        "AppRecordingSetOfferMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "manifestJson"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "null"},
+            "manifestJson": {"type": "string"}
+          }
+        },
+        "ExtensionRecordingSetRequestMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "requestId",
+            "key",
+            "chunkIndex"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "null"},
+            "requestId": {"type": "string"},
+            "key": {"type": "string"},
+            "chunkIndex": {"type": "integer"}
+          }
+        },
+        "AppRecordingSetChunkMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "requestId",
+            "key",
+            "chunkIndex",
+            "chunkByteOffset",
+            "chunkRawBytes",
+            "chunkSha256",
+            "base64"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"},
+            "requestId": {"type": "string"},
+            "key": {"type": "string"},
+            "chunkIndex": {"type": "integer"},
+            "chunkByteOffset": {"type": "integer"},
+            "chunkRawBytes": {"type": "integer"},
+            "chunkSha256": {"type": "string"},
+            "base64": {"type": "string"}
+          }
+        },
+        "ExtensionRecordingSetAckMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "receipt"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"},
+            "receipt": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "durable",
+                "totalBytes",
+                "members"
+              ],
+              "properties": {
+                "version": {"type": "integer"},
+                "durable": {"type": "boolean"},
+                "totalBytes": {"type": "integer"},
+                "members": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "key",
+                      "totalBytes",
+                      "sha256"
+                    ],
+                    "properties": {
+                      "key": {"type": "string"},
+                      "totalBytes": {"type": "integer"},
+                      "sha256": {"type": "string"}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ExtensionRecordingSetRejectMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "reason"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"},
+            "reason": {"type": "string"}
+          }
+        },
+        "AppRecordingSetWithdrawMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"}
+          }
+        },
+        "ExtensionRecordingSetHistoryMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "key",
+            "message"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"},
+            "key": {"type": "string"},
+            "message": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "protocolVersion",
+                "controllerLeaseId",
+                "recordingId",
+                "trajectoryId",
+                "requestId",
+                "nextSequence",
+                "prefixSha256"
+              ],
+              "properties": {
+                "type": {"type": "string"},
+                "protocolVersion": {"type": "integer"},
+                "controllerLeaseId": {"type": "string"},
+                "recordingId": {"type": "string"},
+                "trajectoryId": {"type": "string"},
+                "requestId": {"type": "string"},
+                "nextSequence": {"type": "integer"},
+                "prefixSha256": {"type": "string"}
+              }
+            }
+          }
+        },
+        "AppRecordingSetHistoryMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "key",
+            "message"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"},
+            "key": {"type": "string"},
+            "message": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "protocolVersion",
+                "controllerLeaseId",
+                "recordingId",
+                "trajectoryId",
+                "videoSha256",
+                "descriptor"
+              ],
+              "properties": {
+                "type": {"type": "string"},
+                "protocolVersion": {"type": "integer"},
+                "controllerLeaseId": {"type": "string"},
+                "recordingId": {"type": "string"},
+                "trajectoryId": {"type": "string"},
+                "videoSha256": {"type": "string"},
+                "descriptor": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "format",
+                    "formatVersion",
+                    "algorithm",
+                    "encoding",
+                    "trajectoryId",
+                    "state",
+                    "finalized",
+                    "totalBlocks",
+                    "totalRecords",
+                    "totalSamples",
+                    "totalBytes",
+                    "streamSha256"
+                  ],
+                  "properties": {
+                    "format": {"type": "string"},
+                    "formatVersion": {"type": "integer"},
+                    "algorithm": {"type": "string"},
+                    "encoding": {"type": "string"},
+                    "trajectoryId": {"type": "string"},
+                    "state": {"type": "string"},
+                    "finalized": {"type": "boolean"},
+                    "totalBlocks": {"type": "integer"},
+                    "totalRecords": {"type": "integer"},
+                    "totalSamples": {"type": "integer"},
+                    "totalBytes": {"type": "integer"},
+                    "streamSha256": {"type": "string"}
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -4514,7 +4925,17 @@
         "NativeTrayActionRegistry",
         "RecordingEventsBlock",
         "RecordingEventsDescriptor",
-        "RecordingEventsReceipt"
+        "RecordingEventsReceipt",
+        "ExtensionRenderRequestMessage",
+        "AppRenderReplyMessage",
+        "AppRecordingSetOfferMessage",
+        "ExtensionRecordingSetRequestMessage",
+        "AppRecordingSetChunkMessage",
+        "ExtensionRecordingSetAckMessage",
+        "ExtensionRecordingSetRejectMessage",
+        "AppRecordingSetWithdrawMessage",
+        "ExtensionRecordingSetHistoryMessage",
+        "AppRecordingSetHistoryMessage"
       ],
       "additionalProperties": false,
       "properties": {
@@ -8710,6 +9131,386 @@
               }
             }
           }
+        },
+        "ExtensionRenderRequestMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "protocolVersion",
+            "protocol",
+            "requestId",
+            "connectionId",
+            "type",
+            "request"
+          ],
+          "properties": {
+            "protocolVersion": {
+              "type": "integer"
+            },
+            "protocol": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "connectionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "request": {
+              "type": "object"
+            }
+          }
+        },
+        "AppRenderReplyMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "protocolVersion",
+            "protocol",
+            "requestId",
+            "connectionId",
+            "type",
+            "reply"
+          ],
+          "properties": {
+            "protocolVersion": {
+              "type": "integer"
+            },
+            "protocol": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "connectionId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "reply": {
+              "type": "object"
+            }
+          }
+        },
+        "AppRecordingSetOfferMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "manifestJson"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "null"},
+            "manifestJson": {"type": "string"}
+          }
+        },
+        "ExtensionRecordingSetRequestMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "requestId",
+            "key",
+            "chunkIndex"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"},
+            "requestId": {"type": "string"},
+            "key": {"type": "string"},
+            "chunkIndex": {"type": "integer"}
+          }
+        },
+        "AppRecordingSetChunkMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "requestId",
+            "key",
+            "chunkIndex",
+            "chunkByteOffset",
+            "chunkRawBytes",
+            "chunkSha256",
+            "base64"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"},
+            "requestId": {"type": "string"},
+            "key": {"type": "string"},
+            "chunkIndex": {"type": "integer"},
+            "chunkByteOffset": {"type": "integer"},
+            "chunkRawBytes": {"type": "integer"},
+            "chunkSha256": {"type": "string"},
+            "base64": {"type": "string"}
+          }
+        },
+        "ExtensionRecordingSetAckMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "receipt"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"},
+            "receipt": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "durable",
+                "totalBytes",
+                "members"
+              ],
+              "properties": {
+                "version": {"type": "integer"},
+                "durable": {"type": "boolean"},
+                "totalBytes": {"type": "integer"},
+                "members": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "key",
+                      "totalBytes",
+                      "sha256"
+                    ],
+                    "properties": {
+                      "key": {"type": "string"},
+                      "totalBytes": {"type": "integer"},
+                      "sha256": {"type": "string"}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ExtensionRecordingSetRejectMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "reason"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"},
+            "reason": {"type": "string"}
+          }
+        },
+        "AppRecordingSetWithdrawMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"}
+          }
+        },
+        "ExtensionRecordingSetHistoryMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "key",
+            "message"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"},
+            "key": {"type": "string"},
+            "message": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "protocolVersion",
+                "controllerLeaseId",
+                "recordingId",
+                "trajectoryId",
+                "requestId",
+                "nextSequence",
+                "prefixSha256"
+              ],
+              "properties": {
+                "type": {"type": "string"},
+                "protocolVersion": {"type": "integer"},
+                "controllerLeaseId": {"type": "string"},
+                "recordingId": {"type": "string"},
+                "trajectoryId": {"type": "string"},
+                "requestId": {"type": "string"},
+                "nextSequence": {"type": "integer"},
+                "prefixSha256": {"type": "string"}
+              }
+            }
+          }
+        },
+        "AppRecordingSetHistoryMessage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "protocolVersion",
+            "controllerLeaseId",
+            "deliveryId",
+            "revision",
+            "manifestSha256",
+            "acceptId",
+            "key",
+            "message"
+          ],
+          "properties": {
+            "type": {"type": "string"},
+            "protocolVersion": {"type": "integer"},
+            "controllerLeaseId": {"type": "string"},
+            "deliveryId": {"type": "string"},
+            "revision": {"type": "integer"},
+            "manifestSha256": {"type": "string"},
+            "acceptId": {"type": "string"},
+            "key": {"type": "string"},
+            "message": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "protocolVersion",
+                "controllerLeaseId",
+                "recordingId",
+                "trajectoryId",
+                "videoSha256",
+                "descriptor"
+              ],
+              "properties": {
+                "type": {"type": "string"},
+                "protocolVersion": {"type": "integer"},
+                "controllerLeaseId": {"type": "string"},
+                "recordingId": {"type": "string"},
+                "trajectoryId": {"type": "string"},
+                "videoSha256": {"type": "string"},
+                "descriptor": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "format",
+                    "formatVersion",
+                    "algorithm",
+                    "encoding",
+                    "trajectoryId",
+                    "state",
+                    "finalized",
+                    "totalBlocks",
+                    "totalRecords",
+                    "totalSamples",
+                    "totalBytes",
+                    "streamSha256"
+                  ],
+                  "properties": {
+                    "format": {"type": "string"},
+                    "formatVersion": {"type": "integer"},
+                    "algorithm": {"type": "string"},
+                    "encoding": {"type": "string"},
+                    "trajectoryId": {"type": "string"},
+                    "state": {"type": "string"},
+                    "finalized": {"type": "boolean"},
+                    "totalBlocks": {"type": "integer"},
+                    "totalRecords": {"type": "integer"},
+                    "totalSamples": {"type": "integer"},
+                    "totalBytes": {"type": "integer"},
+                    "streamSha256": {"type": "string"}
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -9202,6 +10003,7 @@
       "type": "object",
       "required": [
         "$comment",
+        "acceptedToolRisks",
         "exceptions",
         "schemaVersion",
         "technicalDebt"
@@ -9220,6 +10022,105 @@
             "type": [
               "object"
             ]
+          }
+        },
+        "acceptedToolRisks": {
+          "type": "array",
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "tool",
+              "version",
+              "sourceCommit",
+              "windowsSha256",
+              "linuxX64Sha256",
+              "advisorySha256",
+              "owner",
+              "rationale",
+              "risk",
+              "reviewBy",
+              "removalCondition",
+              "targetAction",
+              "proofReferences"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tool": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourceCommit": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "windowsSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "linuxX64Sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "advisorySha256": {
+                "type": "object",
+                "required": [
+                  "PSF-2026-54",
+                  "PSF-2026-56"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "PSF-2026-54": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "PSF-2026-56": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              },
+              "owner": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rationale": {
+                "type": "string",
+                "minLength": 1
+              },
+              "risk": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reviewBy": {
+                "type": "string",
+                "minLength": 1
+              },
+              "removalCondition": {
+                "type": "string",
+                "minLength": 1
+              },
+              "targetAction": {
+                "type": "string",
+                "minLength": 1
+              },
+              "proofReferences": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
           }
         },
         "technicalDebt": {
@@ -10162,23 +11063,11 @@
         "exceptions": {
           "type": "object",
           "required": [
-            "@isaacs/nonrecursive-glob-match",
-            "cargo-nextest",
-            "minimatch",
-            "python"
+            "cargo-nextest"
           ],
           "additionalProperties": false,
           "properties": {
-            "python": {
-              "type": "object"
-            },
             "cargo-nextest": {
-              "type": "object"
-            },
-            "minimatch": {
-              "type": "object"
-            },
-            "@isaacs/nonrecursive-glob-match": {
               "type": "object"
             }
           }
@@ -10344,23 +11233,11 @@
         "securityExceptions": {
           "type": "object",
           "required": [
-            "@isaacs/nonrecursive-glob-match",
-            "cargo-nextest",
-            "minimatch",
-            "python"
+            "cargo-nextest"
           ],
           "additionalProperties": false,
           "properties": {
-            "python": {
-              "type": "object"
-            },
             "cargo-nextest": {
-              "type": "object"
-            },
-            "minimatch": {
-              "type": "object"
-            },
-            "@isaacs/nonrecursive-glob-match": {
               "type": "object"
             }
           }
@@ -18496,7 +19373,7 @@
           "additionalProperties": false,
           "properties": {
             "rolldown": {
-              "const": "1.2.15"
+              "const": "1.2.18"
             }
           }
         }
@@ -18811,6 +19688,7 @@
                 "capabilities": {
                   "const": [
                     "capture-panel",
+                    "capture-result",
                     "application-settings",
                     "application-dialog"
                   ]
@@ -18881,12 +19759,61 @@
               "core:event:allow-listen",
               "core:event:allow-unlisten",
               "allow-desktop-capture-snapshot",
+              "allow-desktop-pending-count",
               "allow-desktop-capture-command",
               "allow-desktop-preferences-snapshot",
               "allow-desktop-close-panel",
               "allow-desktop-drag-panel",
               "allow-desktop-open-settings",
+              "allow-desktop-open-results",
               "allow-desktop-panel-frame"
+            ]
+          },
+          "minItems": 11,
+          "maxItems": 11
+        }
+      }
+    },
+    "capabilities/capture-result.json": {
+      "type": "object",
+      "required": [
+        "identifier",
+        "description",
+        "local",
+        "windows",
+        "permissions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "identifier": {
+          "const": "capture-result"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "local": {
+          "const": true
+        },
+        "windows": {
+          "const": [
+            "capture-result"
+          ]
+        },
+        "permissions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "core:event:allow-listen",
+              "core:event:allow-unlisten",
+              "allow-desktop-preferences-snapshot",
+              "allow-desktop-result-snapshot",
+              "allow-desktop-result-preview",
+              "allow-desktop-result-copy",
+              "allow-desktop-result-action",
+              "allow-desktop-result-close",
+              "allow-desktop-result-expand"
             ]
           },
           "minItems": 9,
@@ -18981,6 +19908,1471 @@
           "maxItems": 6
         }
       }
+    },
+    "contracts/native/fixtures/native-handshake-v1.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "extensionHello", "appHello", "helloCases", "pairCases", "failures", "repeatHello"],
+      "$defs": {
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "version": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "pair": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/version" } },
+        "pairs": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/pair" } },
+        "hello": {
+          "type": "object",
+          "required": ["type", "protocolVersion", "settingsSchemaVersion", "supportedProtocolVersions", "supportedSettingsSchemaVersions", "capabilities"],
+          "properties": {
+            "protocolVersion": { "const": 2 },
+            "settingsSchemaVersion": { "const": 1 },
+            "supportedProtocolVersions": { "const": [2] },
+            "supportedSettingsSchemaVersions": { "const": [1] }
+          }
+        },
+        "failure": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "protocolVersion", "operation", "phase", "error", "occurredAtEpochMs"],
+          "properties": {
+            "type": { "const": "app.operation.failed" },
+            "protocolVersion": { "const": 2 },
+            "operation": { "const": "handshake" },
+            "phase": { "const": "version-negotiation" },
+            "occurredAtEpochMs": { "const": 1 },
+            "error": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["code", "message", "recoverable"],
+              "properties": {
+                "code": { "enum": ["incompatible-protocol", "incompatible-settings", "app-upgrade-required", "extension-upgrade-required"] },
+                "message": { "type": "string", "minLength": 1 },
+                "recoverable": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      },
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "extensionHello": {
+          "$ref": "#/$defs/hello",
+          "required": ["extensionId", "extensionVersion", "minAppVersion", "connectionIntent"],
+          "properties": { "type": { "const": "extension.hello" }, "capabilities": { "type": "array" } }
+        },
+        "appHello": {
+          "$ref": "#/$defs/hello",
+          "required": ["minExtensionVersion", "install", "appIdentity", "settingsAuthority"],
+          "properties": { "type": { "const": "app.hello" }, "capabilities": { "type": "object" } }
+        },
+        "helloCases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "expect"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "extension": { "type": "object" },
+              "app": { "type": "object" },
+              "render": { "type": "boolean" },
+              "expect": { "enum": ["accept", "reject-malformed", "repair-required", "incompatible-protocol", "incompatible-settings", "app-upgrade-required", "extension-upgrade-required"] }
+            }
+          }
+        },
+        "pairCases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "extension", "desktop", "explicit", "expect"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "extension": { "$ref": "#/$defs/pairs" },
+              "desktop": { "$ref": "#/$defs/pairs" },
+              "explicit": { "type": "boolean" },
+              "expect": { "oneOf": [{ "$ref": "#/$defs/pair" }, { "enum": ["incompatible-protocol", "incompatible-settings"] }] }
+            }
+          }
+        },
+        "failures": {
+          "type": "object",
+          "required": ["incompatible-protocol", "incompatible-settings", "app-upgrade-required", "extension-upgrade-required"],
+          "maxProperties": 4,
+          "additionalProperties": { "$ref": "#/$defs/failure" }
+        },
+        "repeatHello": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["acquire", "lease", "rejectCase", "ping", "oldAck", "syntheticContent"],
+          "properties": {
+            "acquire": { "type": "object", "required": ["connectionId", "profileKey", "documentId", "extensionId"] },
+            "lease": { "type": "object", "required": ["controller", "controllerLeaseId", "status"] },
+            "rejectCase": { "$ref": "#/$defs/id" },
+            "ping": { "type": "object", "required": ["nonce", "sentAtEpochMs"] },
+            "oldAck": { "type": "object", "required": ["controllerLeaseId", "captureId", "receipt"] },
+            "syntheticContent": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "contracts/native/fixtures/render-jobs-v1.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "Offer": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "const": "render-jobs-v1"
+            },
+            "recipeVersion": {
+              "const": 1
+            },
+            "engine": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[a-zA-Z0-9_-]+$"
+            },
+            "profiles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "profileId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[a-zA-Z0-9_-]+$"
+                  },
+                  "container": {
+                    "enum": [
+                      "mp4",
+                      "webm"
+                    ]
+                  },
+                  "video": {
+                    "enum": [
+                      "avc",
+                      "hevc",
+                      "vp9",
+                      "vp8",
+                      "av1"
+                    ]
+                  },
+                  "audio": {
+                    "enum": [
+                      "aac",
+                      "opus",
+                      "none"
+                    ]
+                  },
+                  "encoder": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96,
+                    "pattern": "^[a-zA-Z0-9_-]+$"
+                  },
+                  "maxWidth": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16384
+                  },
+                  "maxHeight": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16384
+                  },
+                  "maxFps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "control": {
+                    "enum": [
+                      "quantizer",
+                      "vbr",
+                      "crf",
+                      "cq",
+                      "copy",
+                      "lossless"
+                    ]
+                  }
+                },
+                "required": [
+                  "profileId",
+                  "container",
+                  "video",
+                  "audio",
+                  "encoder",
+                  "maxWidth",
+                  "maxHeight",
+                  "maxFps",
+                  "control"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            },
+            "features": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[a-zA-Z0-9_-]+$"
+              },
+              "minItems": 0,
+              "maxItems": 64,
+              "uniqueItems": true
+            },
+            "maxBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8589934592
+            },
+            "maxChunkBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8388608
+            },
+            "resume": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "protocol",
+            "recipeVersion",
+            "engine",
+            "profiles",
+            "features",
+            "maxBytes",
+            "maxChunkBytes",
+            "resume"
+          ]
+        },
+        "Intent": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": {
+              "enum": [
+                "auto",
+                "browser",
+                "desktop",
+                "server"
+              ]
+            },
+            "preset": {
+              "enum": [
+                "balanced",
+                "fast",
+                "compact",
+                "quality",
+                "compatible",
+                "size"
+              ]
+            },
+            "codec": {
+              "enum": [
+                "avc",
+                "hevc",
+                "vp9",
+                "vp8",
+                "av1"
+              ]
+            },
+            "targetBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8589934592
+            }
+          },
+          "required": [],
+          "if": {
+            "properties": {
+              "preset": {
+                "const": "size"
+              }
+            },
+            "required": [
+              "preset"
+            ]
+          },
+          "then": {
+            "required": [
+              "targetBytes"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "targetBytes"
+              ]
+            }
+          }
+        },
+        "Snapshot": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "generation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "recipe": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "sha256": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8589934592
+                }
+              },
+              "required": [
+                "sha256",
+                "bytes"
+              ]
+            },
+            "resources": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "sha256": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 8589934592
+                  }
+                },
+                "required": [
+                  "sha256",
+                  "bytes"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 1024,
+              "uniqueItems": true
+            },
+            "features": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[a-zA-Z0-9_-]+$"
+              },
+              "minItems": 0,
+              "maxItems": 64,
+              "uniqueItems": true
+            },
+            "engine": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[a-zA-Z0-9_-]+$"
+            },
+            "recipeVersion": {
+              "const": 1
+            }
+          },
+          "required": [
+            "revision",
+            "generation",
+            "recipe",
+            "resources",
+            "features",
+            "engine",
+            "recipeVersion"
+          ]
+        },
+        "Plan": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "profileId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[a-zA-Z0-9_-]+$"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16384
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16384
+            },
+            "fps": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "numerator": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "denominator": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "numerator",
+                "denominator"
+              ]
+            },
+            "videoMode": {
+              "enum": [
+                "copy",
+                "render"
+              ]
+            },
+            "audioMode": {
+              "enum": [
+                "copy",
+                "process",
+                "none"
+              ]
+            },
+            "durationUs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "preset": {
+              "enum": [
+                "balanced",
+                "fast",
+                "compact",
+                "quality",
+                "compatible",
+                "size"
+              ]
+            },
+            "presetVersion": {
+              "const": 1
+            },
+            "quality": {
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH",
+                "ULTRA"
+              ]
+            },
+            "targetBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8589934592
+            }
+          },
+          "required": [
+            "profileId",
+            "width",
+            "height",
+            "fps",
+            "videoMode",
+            "audioMode",
+            "durationUs",
+            "preset",
+            "presetVersion"
+          ],
+          "if": {
+            "properties": {
+              "preset": {
+                "const": "size"
+              }
+            },
+            "required": [
+              "preset"
+            ]
+          },
+          "then": {
+            "required": [
+              "targetBytes"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "targetBytes"
+              ]
+            }
+          }
+        },
+        "Receipt": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8589934592
+            },
+            "container": {
+              "enum": [
+                "mp4",
+                "webm"
+              ]
+            },
+            "video": {
+              "enum": [
+                "avc",
+                "hevc",
+                "vp9",
+                "vp8",
+                "av1"
+              ]
+            },
+            "audio": {
+              "enum": [
+                "aac",
+                "opus",
+                "none"
+              ]
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16384
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16384
+            },
+            "durationUs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "videoReencoded": {
+              "type": "boolean"
+            },
+            "audioReencoded": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "sha256",
+            "bytes",
+            "container",
+            "video",
+            "audio",
+            "width",
+            "height",
+            "durationUs",
+            "videoReencoded",
+            "audioReencoded"
+          ],
+          "if": {
+            "properties": {
+              "audio": {
+                "const": "none"
+              }
+            },
+            "required": [
+              "audio"
+            ]
+          },
+          "then": {
+            "properties": {
+              "audioReencoded": {
+                "const": false
+              }
+            }
+          }
+        },
+        "Request": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "extension.render.request"
+            },
+            "protocolVersion": {
+              "const": 2
+            },
+            "protocol": {
+              "const": "render-jobs-v1"
+            },
+            "requestId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "connectionId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[a-zA-Z0-9_-]+$"
+            },
+            "request": {
+              "$ref": "#/$defs/Command"
+            }
+          },
+          "required": [
+            "type",
+            "protocolVersion",
+            "protocol",
+            "requestId",
+            "connectionId",
+            "request"
+          ]
+        },
+        "Reply": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "app.render.reply"
+            },
+            "protocolVersion": {
+              "const": 2
+            },
+            "protocol": {
+              "const": "render-jobs-v1"
+            },
+            "requestId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "connectionId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[a-zA-Z0-9_-]+$"
+            },
+            "reply": {
+              "$ref": "#/$defs/Response"
+            }
+          },
+          "required": [
+            "type",
+            "protocolVersion",
+            "protocol",
+            "requestId",
+            "connectionId",
+            "reply"
+          ]
+        },
+        "Command": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "capabilities"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "prepare"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "snapshot": {
+                  "$ref": "#/$defs/Snapshot"
+                },
+                "plan": {
+                  "$ref": "#/$defs/Plan"
+                }
+              },
+              "required": [
+                "op",
+                "key",
+                "snapshot",
+                "plan"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "grant"
+                },
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "direction": {
+                  "enum": [
+                    "upload",
+                    "download"
+                  ]
+                },
+                "sha256": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 8589934591
+                },
+                "length": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8388608
+                }
+              },
+              "required": [
+                "op",
+                "jobId",
+                "direction",
+                "sha256",
+                "offset",
+                "length"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "start"
+                },
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                }
+              },
+              "required": [
+                "op",
+                "jobId"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "status"
+                },
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                }
+              },
+              "required": [
+                "op",
+                "jobId"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "cancel"
+                },
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                }
+              },
+              "required": [
+                "op",
+                "jobId"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "release"
+                },
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                }
+              },
+              "required": [
+                "op",
+                "jobId"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "ack"
+                },
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "sha256": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8589934592
+                },
+                "durable": {
+                  "const": true
+                }
+              },
+              "required": [
+                "op",
+                "jobId",
+                "sha256",
+                "bytes",
+                "durable"
+              ]
+            }
+          ]
+        },
+        "Response": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "capabilities"
+                },
+                "offer": {
+                  "$ref": "#/$defs/Offer"
+                }
+              },
+              "required": [
+                "op",
+                "offer"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "prepared"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "missing": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "sha256": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "offset": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 8589934591
+                      }
+                    },
+                    "required": [
+                      "sha256",
+                      "offset"
+                    ]
+                  },
+                  "minItems": 0,
+                  "maxItems": 1025,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "op",
+                "key",
+                "jobId",
+                "missing"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "granted"
+                },
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "direction": {
+                  "enum": [
+                    "upload",
+                    "download"
+                  ]
+                },
+                "sha256": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 8589934591
+                },
+                "length": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8388608
+                },
+                "port": {
+                  "type": "integer",
+                  "minimum": 1024,
+                  "maximum": 65535
+                },
+                "ticket": {
+                  "type": "string",
+                  "minLength": 43,
+                  "maxLength": 43,
+                  "pattern": "^[a-zA-Z0-9_-]{42}[AEIMQUYcgkosw048]$"
+                },
+                "expiresAtEpochMs": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "op",
+                "jobId",
+                "direction",
+                "sha256",
+                "offset",
+                "length",
+                "port",
+                "ticket",
+                "expiresAtEpochMs"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "state"
+                },
+                "state": {
+                  "$ref": "#/$defs/State"
+                }
+              },
+              "required": [
+                "op",
+                "state"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "acknowledged"
+                },
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                }
+              },
+              "required": [
+                "op",
+                "jobId"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "released"
+                },
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                }
+              },
+              "required": [
+                "op",
+                "jobId"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "const": "error"
+                },
+                "code": {
+                  "enum": [
+                    "denied",
+                    "unsupported",
+                    "incompatible",
+                    "invalid",
+                    "stale",
+                    "conflict",
+                    "busy",
+                    "missing",
+                    "integrity",
+                    "quota",
+                    "expired",
+                    "cancelled",
+                    "failed"
+                  ]
+                },
+                "retryable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "op",
+                "code",
+                "retryable"
+              ]
+            }
+          ]
+        },
+        "State": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "progressPermille": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "phase": {
+                  "enum": [
+                    "preparing",
+                    "queued",
+                    "running",
+                    "verifying",
+                    "cancelled"
+                  ]
+                }
+              },
+              "required": [
+                "jobId",
+                "sequence",
+                "progressPermille",
+                "phase"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "progressPermille": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "phase": {
+                  "const": "ready"
+                },
+                "result": {
+                  "$ref": "#/$defs/Receipt"
+                },
+                "expiresAtEpochMs": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "jobId",
+                "sequence",
+                "progressPermille",
+                "phase",
+                "result",
+                "expiresAtEpochMs"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36,
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "progressPermille": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "phase": {
+                  "const": "failed"
+                },
+                "code": {
+                  "enum": [
+                    "denied",
+                    "unsupported",
+                    "incompatible",
+                    "invalid",
+                    "stale",
+                    "conflict",
+                    "busy",
+                    "missing",
+                    "integrity",
+                    "quota",
+                    "expired",
+                    "cancelled",
+                    "failed"
+                  ]
+                }
+              },
+              "required": [
+                "jobId",
+                "sequence",
+                "progressPermille",
+                "phase",
+                "code"
+              ]
+            }
+          ]
+        }
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "offer",
+        "intent",
+        "pairs",
+        "invalid",
+        "validIntents",
+        "invalidIntents"
+      ],
+      "properties": {
+        "offer": {
+          "$ref": "#/$defs/Offer"
+        },
+        "intent": {
+          "$ref": "#/$defs/Intent"
+        },
+        "pairs": {
+          "type": "array",
+          "minItems": 11,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "request",
+              "reply"
+            ],
+            "properties": {
+              "request": {
+                "$ref": "#/$defs/Request"
+              },
+              "reply": {
+                "$ref": "#/$defs/Reply"
+              }
+            }
+          }
+        },
+        "invalid": {
+          "type": "array",
+          "minItems": 12,
+          "items": {
+            "not": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Request"
+                },
+                {
+                  "$ref": "#/$defs/Reply"
+                }
+              ]
+            }
+          }
+        },
+        "validIntents": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/Intent"
+          }
+        },
+        "invalidIntents": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "not": {
+              "$ref": "#/$defs/Intent"
+            }
+          }
+        }
+      }
+    },
+    "contracts/native/fixtures/render-recipe-v1.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Sniptale render-jobs-v1, sniptale-1 review input (single original, solid background)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recipeVersion": {
+          "const": 1
+        },
+        "engine": {
+          "const": "sniptale-1"
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "container": {
+              "const": "mp4"
+            },
+            "video": {
+              "const": "avc"
+            },
+            "audio": {
+              "const": "aac"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16384
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16384
+            },
+            "durationUs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "sha256",
+            "container",
+            "video",
+            "audio",
+            "width",
+            "height",
+            "durationUs"
+          ]
+        },
+        "range": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "startUs": {
+              "const": 0
+            },
+            "endUs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "startUs",
+            "endUs"
+          ]
+        },
+        "review": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "background": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "const": true
+                },
+                "type": {
+                  "const": "solid"
+                },
+                "color": {
+                  "type": "string",
+                  "minLength": 7,
+                  "maxLength": 7,
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "layout": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "padding": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4096
+                    },
+                    "cornerRadius": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4096
+                    }
+                  },
+                  "required": [
+                    "padding",
+                    "cornerRadius"
+                  ]
+                }
+              },
+              "required": [
+                "enabled",
+                "type",
+                "color",
+                "layout"
+              ]
+            }
+          },
+          "required": [
+            "background"
+          ]
+        }
+      },
+      "required": [
+        "recipeVersion",
+        "engine",
+        "generation",
+        "revision",
+        "source",
+        "range",
+        "review"
+      ]
     }
   }
 }

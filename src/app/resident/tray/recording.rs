@@ -7,24 +7,61 @@ use crate::tray::{TrayCommandSource, TrayRecordingStatus};
 use super::{AgentShutdownSignal, TrayWorker};
 
 #[derive(Clone, Debug)]
-pub(crate) struct TrayRecordingState(Arc<Mutex<TrayRecordingStatus>>);
+pub(crate) struct TrayRecordingState(Arc<Mutex<Projection>>);
+
+#[derive(Clone, Copy, Debug)]
+struct Projection {
+    status: TrayRecordingStatus,
+    elapsed_ms: u64,
+    session: u64,
+}
+
+impl Projection {
+    const IDLE: Self = Self {
+        status: TrayRecordingStatus::Idle,
+        elapsed_ms: 0,
+        session: 0,
+    };
+}
 
 impl Default for TrayRecordingState {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(TrayRecordingStatus::Idle)))
+        Self(Arc::new(Mutex::new(Projection::IDLE)))
     }
 }
 
 impl TrayRecordingState {
     pub(crate) fn status(&self) -> TrayRecordingStatus {
-        self.0
-            .lock()
-            .map_or(TrayRecordingStatus::Idle, |status| *status)
+        self.projection().status
+    }
+
+    fn projection(&self) -> Projection {
+        self.0.lock().map_or(Projection::IDLE, |current| *current)
+    }
+
+    pub(crate) fn progress(&self, elapsed_ms: u64) {
+        if let Ok(mut current) = self.0.lock() {
+            current.elapsed_ms = elapsed_ms;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn elapsed_ms(&self) -> u64 {
+        self.projection().elapsed_ms
     }
 
     pub(crate) fn set(&self, status: TrayRecordingStatus) {
         if let Ok(mut current) = self.0.lock() {
-            *current = status;
+            if status == TrayRecordingStatus::Preparing {
+                current.session = current.session.wrapping_add(1);
+            }
+            if matches!(
+                status,
+                TrayRecordingStatus::Idle | TrayRecordingStatus::Preparing
+            ) {
+                current.elapsed_ms = 0;
+            }
+            current.status = status;
         }
     }
 }
@@ -35,10 +72,16 @@ impl TrayWorker {
         shutdown_sender: &SyncSender<AgentShutdownSignal>,
         source: &mut impl TrayCommandSource,
     ) {
-        let status = self.recording_state.status();
+        let Projection {
+            status,
+            elapsed_ms,
+            session,
+        } = self.recording_state.projection();
         if self.icon_state.recording != status {
             self.apply_recording_status(status, shutdown_sender, source);
         }
+        source.refresh_recording_icon(elapsed_ms / 1000, session);
+        source.refresh_camera_preview(status == TrayRecordingStatus::Recording);
     }
 
     pub(super) fn apply_recording_status(

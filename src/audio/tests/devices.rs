@@ -8,6 +8,38 @@ use crate::audio::{
 };
 
 #[test]
+fn selected_microphone_key_never_falls_back_to_other_devices() {
+    use crate::audio::{microphone_key, resolve_microphone};
+    let other = AudioEndpoint::microphone("other", "USB", true, AudioEndpointState::Available);
+    let selected = AudioEndpoint::microphone("wanted", "USB", false, AudioEndpointState::Available);
+    let key = microphone_key("wanted");
+    let summary = summarize_capabilities(&[other.clone(), selected]);
+    assert_eq!(
+        resolve_microphone(Some(&key), &summary).as_deref(),
+        Some("wanted")
+    );
+    let missing = summarize_capabilities(&[other]);
+    assert_eq!(resolve_microphone(Some(&key), &missing), None);
+    assert_eq!(resolve_microphone(None, &missing).as_deref(), Some("other"));
+}
+
+#[test]
+fn default_microphone_must_be_unambiguous_and_available() {
+    use crate::audio::resolve_microphone;
+    let mut summary = summarize_capabilities(&[available_microphone("primary", true)]);
+    summary.microphone_devices[0].is_default = false;
+    assert_eq!(resolve_microphone(None, &summary), None);
+    summary.microphone_devices[0].is_default = true;
+    summary.microphone_devices[0].available = false;
+    assert_eq!(resolve_microphone(None, &summary), None);
+    summary.microphone_devices[0].available = true;
+    let mut second = summary.microphone_devices[0].clone();
+    second.id = "second".into();
+    summary.microphone_devices.push(second);
+    assert_eq!(resolve_microphone(None, &summary), None);
+}
+
+#[test]
 fn audio_capabilities_fail_closed_without_available_endpoints() {
     let summary = summarize_capabilities(&[]);
 

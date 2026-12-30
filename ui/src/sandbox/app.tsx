@@ -54,6 +54,7 @@ export function Sandbox({ theme, setTheme, setLocale }: {
     <div className="sandbox-layout">
       <nav className="sandbox-navigation" aria-label={t('web-sandbox')}>
         <a href="#capture" aria-current="page"><Camera /><span>{t('web-capture-toolbar')}</span></a>
+        <a href="/result?preview=1" target="sniptale-capture-result">{t('web-result-title')}</a>
         <a href="/settings?preview=1" target="sniptale-app-settings"><Settings2 /><span>{t('web-app-settings')}</span></a>
         <a href="/dialog?preview=1" target="sniptale-dialog-preview">{t('web-dialog-connection-title')}</a>
         <a href="/dialog?preview=1&kind=destination" target="sniptale-dialog-preview">{t('web-dialog-destination-title')}</a>
@@ -74,7 +75,7 @@ export function Sandbox({ theme, setTheme, setLocale }: {
           <ChoiceMenu label={t('web-scenario')} value={scenario} onChange={(value) => {
             const selected = value as FixtureScenario;
             setScenario(selected); client.reset(selected); setVisible(true);
-          }} choices={(['success', 'pending', 'permission-denied', 'save-failed', 'unsupported', 'setup-required', 'command-refused', 'connection-failed', 'window-lost'] as const).map((value) => ({ value, label: t(`web-scenario-${value}`) }))}>
+          }} choices={(['success', 'pending', 'permission-denied', 'save-failed', 'unsupported', 'setup-required', 'command-refused', 'connection-failed', 'window-lost', 'camera-lost'] as const).map((value) => ({ value, label: t(`web-scenario-${value}`) }))}>
             <SlidersHorizontal /><span>{t(`web-scenario-${scenario}`)}</span>
           </ChoiceMenu>
           <button className="tool-button" onClick={() => { client.reset(scenario); setVisible(true); setOffset({ x: 0, y: 0 }); }} title={t('web-reset')} aria-label={t('web-reset')}><RotateCcw /></button>
@@ -82,7 +83,10 @@ export function Sandbox({ theme, setTheme, setLocale }: {
         <div className="preview-canvas" ref={canvas}>
           {visible ? <div className="floating-preview" dir={stress.includes('rtl') ? 'rtl' : 'ltr'} style={{ translate: `${offset.x}px ${offset.y}px`, zoom: Number(scale) / 100 }}>
             <Localization locale={locale} expanded={stress.includes('expanded')}>
-            <CaptureToolbar client={client} onOpenSettings={() => { window.open('/settings?preview=1', 'sniptale-app-settings'); }} onDragStart={drag} onClose={() => setVisible(false)} />
+            <CaptureToolbar client={client}
+              onOpenSettings={(section) => { window.open('/settings?preview=1' + (section ? '#' + section : ''), 'sniptale-app-settings'); }}
+              onOpenResults={() => { window.open('/result?preview=1', 'sniptale-capture-result'); }}
+              onDragStart={drag} onClose={() => setVisible(false)} />
             </Localization>
           </div> : <button className="primary-button" onClick={() => setVisible(true)}><Camera />{t('web-open-panel')}</button>}
         </div>

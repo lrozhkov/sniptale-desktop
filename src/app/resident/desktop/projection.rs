@@ -2,7 +2,7 @@
 
 use crate::tray::desktop::model::{
     CaptureCapabilities, CaptureCommand, CaptureKind, CaptureOutcome, CapturePhase, CaptureQuality,
-    CaptureSnapshot, DesktopError,
+    CaptureSnapshot, DesktopError, ToolbarSession,
 };
 use std::sync::{Arc, Mutex};
 
@@ -20,6 +20,7 @@ struct Projection {
     phase: CapturePhase,
     elapsed_ms: u64,
     outcome: Option<CaptureOutcome>,
+    files: Option<crate::tray::desktop::model::PublishedFiles>,
 }
 
 impl Default for CaptureProjection {
@@ -34,6 +35,7 @@ impl Default for CaptureProjection {
             phase: CapturePhase::Idle,
             elapsed_ms: 0,
             outcome: None,
+            files: None,
         })))
     }
 }
@@ -69,6 +71,7 @@ impl CaptureProjection {
             state.kind = kind;
             state.elapsed_ms = 0;
             state.outcome = None;
+            state.files = None;
             state.phase = phase;
             state.bump();
         }
@@ -85,6 +88,13 @@ impl CaptureProjection {
             .lock()
             .map(|state| state.phase)
             .map_err(|_| DesktopError::Unavailable)
+    }
+
+    pub(crate) fn active_recording_epoch(&self) -> Option<u64> {
+        let state = self.0.lock().ok()?;
+        (state.recording.is_some()
+            && matches!(state.phase, CapturePhase::Recording | CapturePhase::Paused))
+        .then_some(state.operation_epoch)
     }
 
     pub(crate) fn recording_identity(&self, expected_epoch: u64) -> Result<String, DesktopError> {
@@ -168,6 +178,17 @@ impl CaptureProjection {
         }
     }
 
+    pub(crate) fn awaiting_result(&self, operation: &str) {
+        if let Ok(mut state) = self.0.lock()
+            && state.operation.as_deref() == Some(operation)
+            && !state.terminal()
+        {
+            state.phase = CapturePhase::Complete;
+            state.outcome = None;
+            state.bump();
+        }
+    }
+
     pub(crate) fn recording_finalized(&self, recording: &str) {
         if let Ok(mut state) = self.0.lock()
             && state.recording.as_deref() == Some(recording)
@@ -214,6 +235,31 @@ impl CaptureProjection {
         }
     }
 
+    pub(crate) fn set_publication(
+        &self,
+        job: &str,
+        summary: Option<crate::tray::desktop::model::PublishedFiles>,
+    ) {
+        if let Ok(mut state) = self.0.lock()
+            && state.job.as_deref() == Some(job)
+            && state.phase == CapturePhase::Saving
+        {
+            state.files = summary;
+            let (phase, outcome) = match summary {
+                Some(status) if status.complete() => {
+                    (CapturePhase::Complete, CaptureOutcome::Saved)
+                }
+                Some(status) if status.saved > 0 => {
+                    (CapturePhase::Complete, CaptureOutcome::Partial)
+                }
+                _ => (CapturePhase::Failed, CaptureOutcome::SetFailed),
+            };
+            state.phase = phase;
+            state.outcome = Some(outcome);
+            state.bump();
+        }
+    }
+
     pub(crate) fn publication(&self, job: &str, saved: bool) {
         if let Ok(mut state) = self.0.lock()
             && state.job.as_deref() == Some(job)
@@ -231,6 +277,25 @@ impl CaptureProjection {
             });
             state.bump();
         }
+    }
+
+    pub(super) fn saved_job(&self, epoch: u64) -> Option<String> {
+        let state = self.0.lock().ok()?;
+        if state.operation_epoch != epoch
+            || state.phase != CapturePhase::Complete
+            || state.outcome != Some(CaptureOutcome::Saved)
+        {
+            return None;
+        }
+        state.job.clone()
+    }
+
+    pub(in crate::app::resident) fn shows_saved(&self, job: &str) -> bool {
+        self.0.lock().is_ok_and(|state| {
+            state.job.as_deref() == Some(job)
+                && state.phase == CapturePhase::Complete
+                && state.outcome == Some(CaptureOutcome::Saved)
+        })
     }
 
     pub(crate) fn snapshot(
@@ -260,12 +325,15 @@ impl CaptureProjection {
             operation_epoch: state.operation_epoch,
             default_quality,
             setup_required: false,
+            setup: None,
+            toolbar: ToolbarSession::default(),
             phase: state.phase,
             kind: state.kind,
             elapsed_ms: state.elapsed_ms,
             commands,
             capabilities,
             outcome: state.outcome,
+            files: state.files,
         })
     }
 }

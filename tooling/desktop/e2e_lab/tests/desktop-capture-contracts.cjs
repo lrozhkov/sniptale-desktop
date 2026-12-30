@@ -8,6 +8,12 @@ function fixture(patch = {}) {
     waitForURL:async predicate => { if (!predicate(new URL(patch.url ?? 'http://tauri.localhost/'))) throw Error('foreign target'); },
     setDefaultTimeout:() => {}, isClosed:() => closed,
     screenshot:async value => actions.push(['screenshot', value.path]),
+    waitForFunction:async predicate => {
+      try {
+        globalThis.document = {querySelector: selector => selector === '.recording-clock bdi' ? {textContent:'00:00:02'} : null};
+        assert.ok(predicate());
+      } finally { delete globalThis.document; }
+    },
     waitForEvent:name => { assert.equal(name, 'close'); return new Promise(resolve => {close = resolve;}); },
     getByRole:(role, options) => ({
       waitFor:async() => actions.push(['ready', role]),
@@ -15,7 +21,7 @@ function fixture(patch = {}) {
       isEnabled:async() => !patch.pending,
       click:async() => {
         actions.push(['click', options.name]);
-        if (options.name === 'Hide capture toolbar') {
+        if (['Hide capture toolbar', 'Hide toolbar and keep recording'].includes(options.name)) {
           if (patch.closeFailure) throw Error('private close failure');
           closed = true; close();
           if (patch.closeDuringClick) throw Error('target closed');
@@ -37,6 +43,13 @@ function fixture(patch = {}) {
     assert.deepEqual(run.actions.filter(item => item[0] === 'check').map(item => item[1]), action === 'reopen' ? [] : [action === 'window' ? 'Active window' : 'Current screen']);
     assert.equal(run.actions.at(-1)[1], 'Hide capture toolbar');
   }
+  const recording = fixture();
+  assert.ok((await captureScenario(recording.context, 'record-start', 'out/request.json')).recording);
+  assert.ok(recording.actions.some(([activity, name]) => activity === 'click' && name === 'Video'));
+  assert.equal(recording.actions.at(-1)[1], 'Hide toolbar and keep recording');
+  const stopped = fixture();
+  assert.ok((await captureScenario(stopped.context, 'record-stop', 'out/request.json')).saved);
+  assert.ok(stopped.actions.some(([activity, name]) => activity === 'click' && name === 'Stop and save'));
   for (const patch of [{sourceFailure:true}, {pending:true}, {noSave:true}, {pages:[]}, {pages:[{url:() => 'http://tauri.localhost/'},{url:() => 'tauri://localhost/'}]}, {url:'https://untrusted.invalid/'}]) {
     const run = fixture(patch);
     await assert.rejects(captureScenario(run.context, 'capture', 'out/request.json'));

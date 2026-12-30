@@ -58,12 +58,25 @@ fn native_host_replies_to_extension_hello_with_framed_app_hello() -> Result<(), 
     let value = read_framed_json(&stdout)?;
     assert_eq!(value["type"], "app.hello");
     assert_eq!(value["protocolVersion"], 2);
-    assert_eq!(value["install"]["installerVersion"], "0.1.0");
+    assert_eq!(
+        value["install"]["installerVersion"],
+        env!("CARGO_PKG_VERSION")
+    );
     assert_eq!(value["install"]["nativeHostManifestVersion"], "0.1.0");
     assert_eq!(value["install"]["rollbackProtected"], true);
+    let mut modes = Vec::new();
+    if crate::capture::runtime_capture_availability() == WgcRuntimeAvailability::Available {
+        modes.extend(["screen", "active-window", "all-screens"]);
+        if matches!(
+            crate::capture::runtime_region_overlay_availability(),
+            RegionOverlayAvailability::SelectionAvailable | RegionOverlayAvailability::Available
+        ) {
+            modes.push("region");
+        }
+    }
     assert_eq!(
         value["capabilities"]["capture"]["screenshotModes"],
-        Value::Array(Vec::new())
+        serde_json::to_value(modes)?
     );
     #[cfg(not(windows))]
     assert_eq!(
@@ -272,7 +285,7 @@ fn controller_acquire_reports_recovery_failure_when_pending_scan_fails()
 
 #[test]
 fn rejected_tray_action_result_shows_tray_notice() -> Result<(), Box<dyn Error>> {
-    let mut session = NativeHostSession::default();
+    let mut session = connected_native_host_session()?;
     let value: Value = serde_json::from_slice(
         br#"{
             "type": "extension.tray.actionResult",
@@ -291,12 +304,24 @@ fn rejected_tray_action_result_shows_tray_notice() -> Result<(), Box<dyn Error>>
 
     assert_eq!(responses.len(), 0);
     assert_eq!(effects.notices, vec![TrayNoticeKind::ActionRejected]);
+    session.reset_handshake(&mut effects);
+    let response = responses_for_message_with_effects(&mut session, &message, &value, &mut effects);
+    assert_eq!(response[0]["operation"], "handshake");
+    assert_eq!(effects.notices.len(), 1);
+    let hello = extension_hello();
+    responses_for_message(
+        &mut session,
+        &parse_wire_message(hello)?,
+        &serde_json::from_slice(hello)?,
+    );
+    responses_for_message_with_effects(&mut session, &message, &value, &mut effects);
+    assert_eq!(effects.notices.len(), 1);
     Ok(())
 }
 
 #[test]
 fn accepted_tray_action_result_does_not_show_tray_notice() -> Result<(), Box<dyn Error>> {
-    let mut session = NativeHostSession::default();
+    let mut session = connected_native_host_session()?;
     let value: Value = serde_json::from_slice(
         br#"{
             "type": "extension.tray.actionResult",

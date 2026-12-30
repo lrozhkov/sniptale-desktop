@@ -48,6 +48,8 @@ pub(crate) struct ActiveSettings {
     #[cfg(any(windows, test))]
     browser_targets: Arc<Mutex<super::BrowserTargetRegistry>>,
     #[cfg(any(windows, test))]
+    delivery_revision: Arc<std::sync::atomic::AtomicU64>,
+    #[cfg(any(windows, test))]
     profile: Arc<Mutex<LocalProfile>>,
     mode: ModeAuthority,
 }
@@ -73,6 +75,8 @@ impl ActiveSettings {
             #[cfg(any(windows, test))]
             browser_targets: Arc::default(),
             #[cfg(any(windows, test))]
+            delivery_revision: Arc::default(),
+            #[cfg(any(windows, test))]
             profile: Arc::new(Mutex::new(profile.clone())),
             mode,
         }
@@ -84,6 +88,7 @@ impl ActiveSettings {
         let profile = super::profile::default_extension_profile();
         Self {
             browser_targets: Arc::default(),
+            delivery_revision: Arc::default(),
             profile: Arc::new(Mutex::new(profile)),
             mode: ModeAuthority::new(mode),
         }

@@ -11,7 +11,7 @@ use std::{
 };
 
 use windows::Win32::{
-    Foundation::{CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE},
+    Foundation::{CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE, WIN32_ERROR},
     System::{
         IO::CancelSynchronousIo,
         Threading::{GetCurrentProcess, GetCurrentThread},
@@ -197,6 +197,15 @@ pub(super) fn close_handle(handle: HANDLE) {
 
 pub(super) fn to_io_error(error: &windows::core::Error) -> io::Error {
     io::Error::from_raw_os_error(error.code().0)
+}
+
+pub(super) fn client_open_error(error: &windows::core::Error) -> io::Error {
+    // CreateFileW returns a Win32 failure wrapped in HRESULT. Only unwrap an exact
+    // round trip: foreign errors with the same low bits must not authorize startup.
+    WIN32_ERROR::from_error(error)
+        .filter(|code| code.to_hresult() == error.code())
+        .and_then(|code| i32::try_from(code.0).ok())
+        .map_or_else(|| to_io_error(error), io::Error::from_raw_os_error)
 }
 
 fn cancelled_read_error() -> io::Error {

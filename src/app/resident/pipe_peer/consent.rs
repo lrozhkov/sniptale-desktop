@@ -10,7 +10,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 mod store;
-use store::{TrustedConnectionKey, TrustedConnectionStore, load_trust_store, save_trust_store};
+use store::{TrustedConnectionKey, TrustedConnectionStore, load_trust_store};
 
 use crate::app::bridge::session::AgentPipeConsentRequest;
 #[cfg(windows)]
@@ -38,9 +38,10 @@ const CONSENT_STORE_WRITE_FAILED_MESSAGE: &str =
 
 #[derive(Debug)]
 pub(super) enum ConnectionTrustStoreError {
-    Io(std::io::Error),
+    Io,
     Json,
     UnsupportedFormat,
+    Unavailable,
 }
 
 #[cfg(windows)]
@@ -185,21 +186,16 @@ fn confirm_connection_core(
     authentication_key: Option<&[u8]>,
 ) -> ConnectionConsentStoreDecision {
     let key = TrustedConnectionKey::from_request(request);
-    let mut store = if allow_persisted_trust {
+    let store = if allow_persisted_trust {
         match load_trust_store(path, authentication_key) {
             Ok(store) => store,
-            Err(ConnectionTrustStoreError::Io(error))
-                if error.kind() == std::io::ErrorKind::NotFound =>
-            {
-                TrustedConnectionStore::default()
-            }
             Err(ConnectionTrustStoreError::Json | ConnectionTrustStoreError::UnsupportedFormat) => {
                 return ConnectionConsentStoreDecision::Denied {
                     code: CONSENT_STORE_CORRUPT_CODE,
                     message: CONSENT_STORE_CORRUPT_MESSAGE,
                 };
             }
-            Err(ConnectionTrustStoreError::Io(_)) => {
+            Err(ConnectionTrustStoreError::Io | ConnectionTrustStoreError::Unavailable) => {
                 return ConnectionConsentStoreDecision::Denied {
                     code: CONSENT_STORE_UNAVAILABLE_CODE,
                     message: CONSENT_STORE_UNAVAILABLE_MESSAGE,
@@ -209,9 +205,20 @@ fn confirm_connection_core(
     } else {
         TrustedConnectionStore::default()
     };
-    if allow_persisted_trust && store.contains(&key) {
-        return ConnectionConsentStoreDecision::Allowed;
-    }
+    let grant = if allow_persisted_trust {
+        if store.contains(&key) {
+            return ConnectionConsentStoreDecision::Allowed;
+        }
+        let Ok(grant) = store.prepare(key, authentication_key) else {
+            return ConnectionConsentStoreDecision::Denied {
+                code: CONSENT_STORE_UNAVAILABLE_CODE,
+                message: CONSENT_STORE_UNAVAILABLE_MESSAGE,
+            };
+        };
+        Some(grant)
+    } else {
+        None
+    };
     let prompt_request = ConnectionConsentPromptRequest {
         extension_label: safe_extension_label(&request.extension_origin),
         parent_label: request.connection.parent_label.clone(),
@@ -219,16 +226,16 @@ fn confirm_connection_core(
         timeout_ms,
     };
     match prompt.prompt(&prompt_request) {
-        ConnectionConsentPromptResult::Allow => {
-            if !allow_persisted_trust {
-                return ConnectionConsentStoreDecision::Allowed;
+        ConnectionConsentPromptResult::Allow => match grant.map(|grant| grant.commit(path)) {
+            None | Some(Ok(())) => ConnectionConsentStoreDecision::Allowed,
+            Some(Err(ConnectionTrustStoreError::Io)) => {
+                ConnectionConsentStoreDecision::AllowedWithoutPersist
             }
-            store.insert(key);
-            if save_trust_store(path, &store, authentication_key).is_err() {
-                return ConnectionConsentStoreDecision::AllowedWithoutPersist;
-            }
-            ConnectionConsentStoreDecision::Allowed
-        }
+            Some(Err(_)) => ConnectionConsentStoreDecision::Denied {
+                code: CONSENT_STORE_UNAVAILABLE_CODE,
+                message: CONSENT_STORE_UNAVAILABLE_MESSAGE,
+            },
+        },
         ConnectionConsentPromptResult::Deny => ConnectionConsentStoreDecision::Denied {
             code: CONSENT_DENIED_CODE,
             message: CONSENT_DENIED_MESSAGE,

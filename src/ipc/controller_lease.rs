@@ -107,7 +107,7 @@ impl ControllerLeaseBook {
     }
 
     #[cfg(any(windows, test))]
-    pub(crate) fn same_profile_owned_elsewhere(
+    pub(crate) fn profile_is_owned(
         &self,
         controller: &NativeControllerIdentity,
         now_epoch_ms: u64,
@@ -117,8 +117,20 @@ impl ControllerLeaseBook {
                 && active.controller.extension_id == controller.extension_id
                 && active.controller.browser_family == controller.browser_family
                 && active.controller.profile_key == controller.profile_key
-                && &active.controller != controller
         })
+    }
+
+    #[cfg(any(windows, test))]
+    pub(crate) fn same_profile_owned_elsewhere(
+        &self,
+        controller: &NativeControllerIdentity,
+        lease_id: Option<&str>,
+        now_epoch_ms: u64,
+    ) -> bool {
+        self.profile_is_owned(controller, now_epoch_ms)
+            && self.active.as_ref().is_some_and(|active| {
+                &active.controller != controller || Some(active.lease_id.as_str()) != lease_id
+            })
     }
 
     #[cfg(any(windows, test))]
@@ -165,12 +177,15 @@ impl ControllerLeaseBook {
         Ok(())
     }
 
-    #[cfg(any(windows, test))]
-    pub(crate) fn release(&mut self, controller: &NativeControllerIdentity) -> bool {
+    pub(crate) fn release(
+        &mut self,
+        controller: &NativeControllerIdentity,
+        lease_id: &str,
+    ) -> bool {
         let should_release = self
             .active
             .as_ref()
-            .is_some_and(|active| &active.controller == controller);
+            .is_some_and(|active| &active.controller == controller && active.lease_id == lease_id);
         if should_release {
             self.active = None;
         }

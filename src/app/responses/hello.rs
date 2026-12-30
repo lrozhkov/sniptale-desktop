@@ -24,11 +24,12 @@ pub(in crate::app) use capabilities::{CapabilityFacts, capabilities_from_facts};
 
 #[cfg(any(windows, test))]
 pub(in crate::app) fn app_hello() -> Value {
-    app_hello_for_recording_formats(&super::session::NegotiatedRecordingFormats::default())
+    app_hello_for_recording_formats(&super::session::NegotiatedRecordingFormats::default(), None)
 }
 
 pub(super) fn app_hello_for_recording_formats(
     formats: &super::session::NegotiatedRecordingFormats,
+    render_jobs: Option<crate::protocol::render::RenderOffer>,
 ) -> Value {
     #[cfg(all(windows, not(test)))]
     let Ok(client_id) = crate::install::current_desktop_client_id() else {
@@ -45,7 +46,9 @@ pub(super) fn app_hello_for_recording_formats(
     #[cfg(any(not(windows), test))]
     let client_id = "0".repeat(64);
     json!(WireMessage::AppHello(Box::new(app_hello_message(
-        client_id, formats
+        client_id,
+        formats,
+        render_jobs
     ))))
 }
 
@@ -57,9 +60,14 @@ pub(in crate::app) fn install_state() -> Value {
 fn app_hello_message(
     client_id: String,
     formats: &super::session::NegotiatedRecordingFormats,
+    render_jobs: Option<crate::protocol::render::RenderOffer>,
 ) -> AppHelloMessage {
     use crate::protocol::{DesktopAppIdentity, DesktopSettingsAuthority};
     let mut capabilities = capabilities::handshake_capability_snapshot();
+    capabilities.render_jobs = render_jobs;
+    capabilities.recording_sets = formats
+        .sets
+        .then_some(crate::protocol::recording_set::Limits::V1);
     capabilities.attachments = formats
         .cursor_trajectory
         .then(crate::protocol::trajectory::NativeTrajectoryAttachmentCapabilities::v1);

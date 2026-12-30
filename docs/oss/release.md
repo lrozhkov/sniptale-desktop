@@ -2,6 +2,12 @@
 
 This procedure prepares and verifies Sniptale Desktop release evidence. Local proof wrappers do not publish. The alpha publication workflow creates the source tag and GitHub prerelease only after admission.
 
+## Corresponding source
+
+Use [AGPL-3.0-or-later](../../LICENSE) for Desktop. Keep the [notice](../../NOTICE) and the original terms for third-party components. Give users free access to the corresponding source from the same download page as each binary. Link to the exact source revision and its [build instructions](../../README.md). Check access without a sign-in. Stop publication if the source is missing or differs from the build.
+
+Include the source, build scripts, dependency versions, and notices for each bundled module. For a separate composition bundle, record its revision, inputs, resource hashes, fonts, effects, models, and codecs. Verify the bundle against that record. For a modified version that supports remote interaction, offer those users a prominent free source link under [section 13](https://www.gnu.org/licenses/agpl-3.0.html#section13).
+
 ## Legal and supply-chain proof
 
 After a reviewed dependency or license-policy change, run:

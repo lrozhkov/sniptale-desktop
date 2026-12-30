@@ -99,7 +99,9 @@ pub(super) fn dispatch_command(
         TrayActionKind::OpenSettings => {
             show_notice_if_not_queued(source, events.publish_open_settings(), true);
         }
-        TrayActionKind::OpenSaveFolder => {}
+        TrayActionKind::OpenSaveFolder
+        | TrayActionKind::OpenCapturePanel
+        | TrayActionKind::OpenResults => {}
         TrayActionKind::Quit => {
             let _ = shutdown_sender.try_send(AgentShutdownSignal::Stop);
         }
@@ -199,9 +201,6 @@ pub(super) fn dispatch_manual_command(
         id if id == ShellActionId::RecordingStop.as_str() => {
             Some(dispatcher.control_recording(&RecordingControl::Stop))
         }
-        id if id == ShellActionId::RecordingCancel.as_str() => {
-            Some(dispatcher.control_recording(&RecordingControl::Cancel))
-        }
         id if id == ShellActionId::Quit.as_str() => None,
         _ => {
             let _ = source.show_notice(TrayNoticeKind::ActionRejected);
@@ -217,10 +216,13 @@ pub(super) fn dispatch_manual_command(
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::{path::Path, sync::mpsc};
 
     use tempfile::tempdir;
 
+    use super::super::{
+        AgentEventHub, AgentStartupStatus, ManualWorkerSenders, TrayWorker, WorkerCommand,
+    };
     use super::open_save_folder;
     use crate::{
         settings::{
@@ -236,12 +238,25 @@ mod tests {
     #[derive(Default)]
     struct Source {
         opened: bool,
+        results_opened: bool,
+        discard: Option<mpsc::Receiver<Option<u8>>>,
         notices: Vec<TrayNoticeKind>,
         blocked_capture: bool,
         prepared: Vec<crate::tray::ShellActionId>,
     }
 
     impl TrayCommandSource for Source {
+        fn request_recording_discard(
+            &mut self,
+        ) -> Result<mpsc::Receiver<Option<u8>>, TrayRuntimeError> {
+            self.discard.take().ok_or(TrayRuntimeError::RenderFailed)
+        }
+
+        fn open_results(&mut self) -> Result<(), TrayRuntimeError> {
+            self.results_opened = true;
+            Ok(())
+        }
+
         fn prepare_capture(
             &mut self,
             action: crate::tray::ShellActionId,
@@ -294,6 +309,143 @@ mod tests {
             self.opened = true;
             Ok(())
         }
+    }
+
+    fn manual_worker(senders: ManualWorkerSenders) -> TrayWorker {
+        let settings = ActiveSettings::extension_managed_default();
+        let dispatcher = senders.dispatcher(settings.clone());
+        TrayWorker::new(
+            AgentStartupStatus::Operational,
+            settings,
+            Some(dispatcher),
+            senders,
+        )
+    }
+
+    fn command_id(worker: &TrayWorker, name: &str) -> Result<u32, &'static str> {
+        worker
+            .commands
+            .iter()
+            .find(|c| c.action_id == name)
+            .map(|c| c.command_id)
+            .ok_or("command")
+    }
+
+    #[test]
+    fn tray_discard_waits_for_confirmation_and_rejects_replaced_recordings()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::tray::{
+            TrayRecordingStatus,
+            desktop::model::{CaptureKind, CapturePhase},
+        };
+        for (answer, replace) in [
+            (None, false),
+            (Some(0), false),
+            (Some(1), true),
+            (Some(1), false),
+        ] {
+            let (recording, commands) = mpsc::sync_channel(1);
+            let mut worker = manual_worker(ManualWorkerSenders::new(
+                None,
+                Some(recording),
+                None,
+                None,
+                None,
+            ));
+            let events = AgentEventHub::default();
+            let start = |id| {
+                events.desktop.begin(
+                    id,
+                    None,
+                    CaptureKind::Video,
+                    CapturePhase::Recording,
+                    Some(id),
+                );
+            };
+            start("first");
+            let (shutdown, _) = mpsc::sync_channel(1);
+            let (send, receive) = mpsc::sync_channel(1);
+            let mut source = Source {
+                discard: Some(receive),
+                ..Source::default()
+            };
+            worker.recording_state.set(TrayRecordingStatus::Recording);
+            worker.sync_recording_status(&shutdown, &mut source);
+            let id = command_id(&worker, "recording-cancel")?;
+            let observed = worker.menu_recording(&events);
+            worker.dispatch_command(id, &events, &shutdown, &mut source);
+            worker.poll_discard(&events, &mut source);
+            assert!(commands.try_recv().is_err());
+            events
+                .desktop
+                .recording("first", CapturePhase::Recording, 100);
+            assert_eq!(observed, worker.menu_recording(&events));
+            if replace {
+                events.desktop.advance("first", CapturePhase::Saving);
+                start("second");
+                assert_ne!(observed, worker.menu_recording(&events));
+            }
+            send.send(answer)?;
+            worker.poll_discard(&events, &mut source);
+            if answer == Some(1) && !replace {
+                assert!(
+                    matches!(commands.try_recv()?, WorkerCommand::ControlObservedRecording {
+                    recording_id, control: crate::protocol::RecordingControl::Cancel,
+                } if recording_id == "first")
+                );
+            }
+            worker.poll_discard(&events, &mut source);
+            assert!(commands.try_recv().is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn opening_results_never_retries_and_changed_menu_ids_are_ambiguous()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (assets, commands) = mpsc::sync_channel(1);
+        let mut worker = manual_worker(ManualWorkerSenders::new(
+            None,
+            None,
+            Some(assets),
+            None,
+            None,
+        ));
+        let events = AgentEventHub::default();
+        let (shutdown, _) = mpsc::sync_channel(1);
+        let mut source = Source::default();
+        worker.render_fallback_menu(&mut source)?;
+        let view = command_id(&worker, "open-results")?;
+        worker.dispatch_command(view, &events, &shutdown, &mut source);
+        assert!(source.results_opened);
+        assert!(commands.try_recv().is_err());
+        let retry = command_id(&worker, "retry-pending-saves")?;
+        worker.dispatch_command(retry, &events, &shutdown, &mut source);
+        assert!(commands.try_recv().is_ok());
+        let previous = worker.menu_recording(&events);
+        worker
+            .recording_state
+            .set(crate::tray::TrayRecordingStatus::Recording);
+        worker.sync_recording_status(&shutdown, &mut source);
+        assert_ne!(previous, worker.menu_recording(&events));
+        assert_ne!(view, command_id(&worker, "open-results")?);
+        Ok(())
+    }
+
+    #[test]
+    fn unconfirmed_tray_discard_cannot_control_an_active_recording() {
+        let (recording, commands) = std::sync::mpsc::sync_channel(1);
+        let mut dispatcher = super::ManualActionDispatcher::new(
+            ActiveSettings::extension_managed_default(),
+            None,
+            Some(recording),
+            None,
+        );
+        let mut source = Source::default();
+        let cancel = crate::tray::ShellActionId::RecordingCancel.as_str();
+        super::dispatch_manual_command(cancel, &mut dispatcher, &mut source);
+        assert!(commands.try_recv().is_err());
+        assert!(super::safety::control_for_action(cancel).is_none());
     }
 
     #[test]

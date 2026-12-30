@@ -8,10 +8,31 @@ use super::logging::{AgentPipeSessionLogSink, log_pipe_session_event, response_t
 use crate::app::bridge::session::{AgentPipeSessionError, write_response_batch};
 
 pub(super) fn write_response_batch_with_log(
-    writer: &mut impl Write,
+    connection: &mut super::authenticated::Connection<
+        '_,
+        impl Write,
+        impl crate::app::responses::NativeHostSideEffects,
+    >,
     responses: Vec<Value>,
     log: Option<&AgentPipeSessionLogSink>,
 ) -> Result<(), AgentPipeSessionError> {
+    let super::authenticated::Connection {
+        session,
+        effects,
+        writer,
+    } = connection;
+    // Both the browser reader and local dispatcher prepare complete batches.
+    // Recheck each read grant after the last store scan, before writing any bytes.
+    for value in &responses {
+        if value["type"] == "agent.recording.set.read-grant" {
+            let bytes = serde_json::to_vec(value).map_err(AgentPipeSessionError::Json)?;
+            let valid = crate::protocol::recording_set::ReadGrant::parse(&bytes)
+                .is_some_and(|grant| session.can_send_set(&grant, *effects));
+            if !valid {
+                return Err(AgentPipeSessionError::ResponseQueueClosed);
+            }
+        }
+    }
     let response_count = responses.len();
     let response_types = response_type_summary(&responses);
     if let Err(write_error) = write_response_batch(writer, responses) {
@@ -22,7 +43,6 @@ pub(super) fn write_response_batch_with_log(
                 "resident pipe writer observed closed transport",
                 None,
             );
-            return Ok(());
         }
         return Err(write_error);
     }
@@ -33,6 +53,6 @@ pub(super) fn write_response_batch_with_log(
     Ok(())
 }
 
-fn is_closed_transport(error: &AgentPipeSessionError) -> bool {
+pub(super) fn is_closed_transport(error: &AgentPipeSessionError) -> bool {
     matches!(error, AgentPipeSessionError::Frame(frame) if frame.is_closed_transport())
 }

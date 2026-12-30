@@ -1,6 +1,7 @@
 //! Resident adapter for durable Manual artifact publication.
 
-mod recovery;
+mod group;
+pub(super) mod recovery;
 
 use std::sync::mpsc::{Receiver, SyncSender};
 
@@ -14,16 +15,21 @@ pub(super) fn run_asset_publisher_worker(
     command_receiver: &Receiver<WorkerCommand>,
     service: Option<&AssetPublishService>,
     tray_sender: Option<&SyncSender<WorkerCommand>>,
-    projection: Option<&super::desktop::projection::CaptureProjection>,
+    events: Option<&super::AgentEventHub>,
 ) {
     let _ = event_sender.send(WorkerEvent::Started(component));
     loop {
         match command_receiver.recv() {
-            Ok(WorkerCommand::RecoverPendingAssets) => {
-                if let Some(service) = service {
-                    recovery::recover(service, tray_sender);
+            Ok(WorkerCommand::RecoverPendingAssets(one)) => match (one, service) {
+                (Some((expected, reply)), service) => {
+                    let accepted = service.is_some_and(|service| {
+                        recovery::recover_one(service, tray_sender, *expected).is_ok()
+                    });
+                    let _ = reply.send(accepted);
                 }
-            }
+                (None, Some(service)) => recovery::recover(service, tray_sender),
+                (None, None) => {}
+            },
             Ok(WorkerCommand::Stop) | Err(_) => break,
             Ok(WorkerCommand::PrepareManualAsset { job, result_sender }) => {
                 let result = service.map_or_else(
@@ -39,6 +45,26 @@ pub(super) fn run_asset_publisher_worker(
                 );
                 let _ = result_sender.send(result);
             }
+            Ok(WorkerCommand::PublishManualSet(token)) => {
+                let summary = service.and_then(|service| {
+                    let store = crate::recording::RecordingTransferStore::open_default().ok()?;
+                    group::publish(service, &store, token).ok()
+                });
+                if let Some(hub) = events {
+                    hub.desktop.set_publication(&token.primary().job(), summary);
+                    #[cfg(windows)]
+                    if summary.is_some_and(|s| s.saved == s.total) {
+                        group::show_choice(hub, token);
+                    }
+                }
+                if summary.is_none_or(|status| status.saved < status.total)
+                    && let Some(sender) = tray_sender
+                {
+                    let _ = sender.try_send(WorkerCommand::ShowTrayNotice {
+                        kind: crate::tray::TrayNoticeKind::LocalSaveFailed,
+                    });
+                }
+            }
             Ok(WorkerCommand::PublishManualAsset {
                 job_id,
                 mut source,
@@ -52,8 +78,8 @@ pub(super) fn run_asset_publisher_worker(
                     },
                     |service| service.publish_finalized(&job_id, &mut *source),
                 );
-                if let Some(projection) = projection {
-                    projection.publication(job_id.as_str(), result.is_ok());
+                if let Some(hub) = events {
+                    hub.desktop.publication(job_id.as_str(), result.is_ok());
                 }
                 if let Some(request) = delivery
                     && let Some(sender) = tray_sender
@@ -61,6 +87,7 @@ pub(super) fn run_asset_publisher_worker(
                     let _ = sender.try_send(WorkerCommand::ChooseMediaDestination {
                         request,
                         local_saved: result.is_ok(),
+                        targeted_retry: false,
                     });
                 }
                 if result.is_err()
@@ -144,7 +171,8 @@ mod tests {
         let (events_tx, events_rx) = mpsc::sync_channel(1);
         let (commands_tx, commands_rx) = mpsc::sync_channel(1);
         let (tray_tx, tray_rx) = mpsc::sync_channel(1);
-        let projection = crate::app::resident::desktop::projection::CaptureProjection::default();
+        let publisher_events = crate::app::resident::AgentEventHub::default();
+        let projection = publisher_events.desktop.clone();
         projection.begin(
             "operation",
             Some(job.id().as_str()),
@@ -152,7 +180,6 @@ mod tests {
             crate::tray::desktop::model::CapturePhase::Saving,
             None,
         );
-        let publisher_projection = projection.clone();
         let worker = thread::spawn(move || {
             run_asset_publisher_worker(
                 AgentComponent::AssetPublisher,
@@ -160,7 +187,7 @@ mod tests {
                 &commands_rx,
                 Some(&service),
                 Some(&tray_tx),
-                Some(&publisher_projection),
+                Some(&publisher_events),
             );
         });
         assert_eq!(
@@ -177,9 +204,18 @@ mod tests {
             .recv()?
             .map_err(|_| std::io::Error::other("prepare"))?;
         let job_id = job_id()?;
+        let persisted = AssetPublishService::open(directory.path().join("jobs"))
+            .map_err(|_| std::io::Error::other("service"))?;
+        let digest = sha256.clone();
+        let size = bytes.len() as u64;
+        assert_eq!(
+            persisted.recorded_publication(&job_id, AssetFormat::Png, size, &digest),
+            Ok(false)
+        );
+        assert!(persisted.published_destination(&job_id).is_none());
         commands_tx.send(WorkerCommand::PublishManualAsset {
             delivery: None,
-            job_id,
+            job_id: job_id.clone(),
             source: Box::new(Source {
                 bytes,
                 sha256,
@@ -189,6 +225,27 @@ mod tests {
         commands_tx.send(WorkerCommand::Stop)?;
         worker.join().map_err(|_| std::io::Error::other("worker"))?;
         assert!(output.join("capture-1.png").is_file());
+        assert_eq!(
+            persisted
+                .published_destination(&job_id)
+                .as_ref()
+                .map(ManualDestination::root),
+            Some(output.as_path())
+        );
+        assert_eq!(
+            persisted.recorded_publication(&job_id, AssetFormat::Png, size, &digest),
+            Ok(true)
+        );
+        assert!(
+            persisted
+                .recorded_publication(&job_id, AssetFormat::Mp4, size, &digest)
+                .is_err()
+        );
+        assert!(
+            persisted
+                .recorded_publication(&job_id, AssetFormat::Png, size + 1, &digest)
+                .is_err()
+        );
         let snapshot = projection
             .snapshot(
                 crate::app::resident::desktop::projection::tests::capabilities(),

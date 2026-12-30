@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
+import { Undo2 } from 'lucide-react';
 import type { PreferencesPatch, UiPreferences } from '../client/preferences';
 import type { CaptureSettingsDraft, SettingsClient, SettingsRequest, SettingsSnapshot, DeliverySelection } from '../client/settings';
 import { useText } from '../localization/context';
 import type { DeliverySettingsPresentation } from './delivery-settings';
-import { AppSettings } from './app-settings';
+import { AppSettings, type SettingsNavigation } from './app-settings';
 import type { CaptureSettingsPresentation } from './capture-settings';
 
-export function DesktopSettings(props: { value: UiPreferences; save: (patch: PreferencesPatch) => void; failed: boolean; client: SettingsClient }) {
+type FailureScope = 'profile' | 'delivery' | 'load' | 'window';
+const requestScope: Record<SettingsRequest['command'], FailureScope> = {
+  open: 'load',
+  'choose-folder': 'profile',
+  'refresh-devices': 'profile',
+  apply: 'profile',
+  'refresh-browsers': 'delivery',
+  'save-delivery': 'delivery',
+};
+
+export function DesktopSettings(props: SettingsNavigation & { value: UiPreferences; save: (patch: PreferencesPatch) => void; failed: boolean; client: SettingsClient }) {
   const { t } = useText();
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [saved, setSaved] = useState<CaptureSettingsDraft | null>(null);
@@ -16,14 +27,14 @@ export function DesktopSettings(props: { value: UiPreferences; save: (patch: Pre
   const deliveryDirty = JSON.stringify(deliveryDraft) !== JSON.stringify(deliverySaved);
   const [draft, setDraft] = useState<CaptureSettingsDraft | null>(null);
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failures, setFailures] = useState<Partial<Record<FailureScope, string | undefined>>>({});
   const sending = useRef(false);
   const mounted = useRef(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeRequest = useRef(() => {});
   const dirty = !!draft && !!saved && JSON.stringify(draft) !== JSON.stringify(saved);
-  const close = () => { props.client.close().catch(report); };
+  const close = () => { props.client.close().catch((error: unknown) => report('window', error)); };
   closeRequest.current = () => { if (sending.current) return; if (dirty || deliveryDirty) setConfirmClose(true); else close(); };
   useEffect(() => { if (confirmClose) dialog.current?.showModal(); else dialog.current?.close(); }, [confirmClose]);
   function accept(next: SettingsSnapshot, scope: 'all' | 'profile' | 'delivery') {
@@ -36,17 +47,22 @@ export function DesktopSettings(props: { value: UiPreferences; save: (patch: Pre
       setDeliverySaved(selection); setDeliveryDraft({...selection});
     }
   }
-  function report(error: unknown) {
+  function setFailure(scope: FailureScope, message?: string) {
+    setFailures((current) => ({...current, [scope]:message}));
+  }
+  function report(scope: FailureScope, error: unknown) {
     const messages: Record<string, string> = {
       'stale-settings':'web-settings-stale', 'invalid-settings':'web-settings-invalid',
       'recording-busy':'feedback-recording-busy', 'hotkey-unavailable':'feedback-hotkey-unavailable',
       'microphone-unavailable':'feedback-microphone-unavailable',
     };
-    setFailure(typeof error === 'string' ? messages[error] ?? 'feedback-save-failed' : 'feedback-save-failed');
+    setFailure(scope, scope === 'window' ? 'web-window-action-failed' :
+      typeof error === 'string' ? messages[error] ?? 'feedback-save-failed' : 'feedback-save-failed');
   }
   async function request(value: SettingsRequest, commit: false | 'all' | 'profile' | 'delivery') {
     if (sending.current) return;
     sending.current = true; setPending(true);
+    const scope = requestScope[value.command];
     try {
       const next = await props.client.request(value);
       if (!mounted.current) return;
@@ -55,12 +71,12 @@ export function DesktopSettings(props: { value: UiPreferences; save: (patch: Pre
         setSnapshot(next);
         if (next.selectedFolder !== null) setDraft((current) => current && ({...current, destinationPath: next.selectedFolder!}));
       }
-      setFailure(null);
-    } catch (error) { if (mounted.current) report(error); }
+      setFailure(scope);
+    } catch (error) { if (mounted.current) report(scope, error); }
     finally { sending.current = false; if (mounted.current) setPending(false); }
   }
   function submit(value: SettingsRequest, commit: false | 'all' | 'profile' | 'delivery') {
-    request(value, commit).catch(report);
+    request(value, commit).catch((error: unknown) => report(requestScope[value.command], error));
   }
   useEffect(() => {
     mounted.current = true;
@@ -69,7 +85,7 @@ export function DesktopSettings(props: { value: UiPreferences; save: (patch: Pre
     let stop: (() => void) | undefined;
     props.client.onCloseRequested(() => closeRequest.current()).then((unsubscribe) => {
       if (disposed) unsubscribe(); else stop = unsubscribe;
-    }).catch((error: unknown) => { if (!disposed) report(error); });
+    }).catch((error: unknown) => { if (!disposed) report('window', error); });
     return () => { disposed = true; mounted.current = false; stop?.(); };
   }, [props.client]);
   let capture: CaptureSettingsPresentation | undefined;
@@ -81,33 +97,43 @@ export function DesktopSettings(props: { value: UiPreferences; save: (patch: Pre
       devices.push({value:draft.microphoneDeviceId, label:t('settings-device-missing'), disabled:true, detail:t('feedback-microphone-unavailable')});
     }
     capture = {
-      draft, dirty, pending, unavailable:false, failure,
-      change:(next) => { setDraft(next); setFailure(null); }, devices,
+      draft, dirty, pending, unavailable:false, failure:failures.profile ?? null,
+      change:(next) => { setDraft(next); setFailure('profile'); }, devices,
       audioSources:snapshot.audioSources.map((source) => ({value:source.source, disabled:!source.available})),
       chooseFolder:() => { submit({command:'choose-folder'}, false); },
       refreshDevices:() => { submit({command:'refresh-devices'}, false); },
       apply:() => {
-        if (draft.videoMaxDurationSeconds === null || draft.audioBitrateKbps === null) { setFailure('web-settings-invalid'); return; }
+        if (draft.videoMaxDurationSeconds === null || draft.audioBitrateKbps === null) { setFailure('profile', 'web-settings-invalid'); return; }
         submit({command:'apply', expectedRevision:revision, draft}, 'profile');
       },
-      cancel:() => { setDraft(structuredClone(saved)); setFailure(null); },
+      cancel:() => { setDraft(structuredClone(saved)); setFailure('profile'); },
     };
   }
   const delivery: DeliverySettingsPresentation | undefined = snapshot ? {
-    delivery:snapshot.delivery, draft:deliveryDraft, dirty:deliveryDirty, pending, unavailable:false, failure,
-    change:(next) => { setDeliveryDraft(next); setFailure(null); },
+    delivery:snapshot.delivery, draft:deliveryDraft, dirty:deliveryDirty, pending, unavailable:false, failure:failures.delivery ?? null,
+    change:(next) => { setDeliveryDraft(next); setFailure('delivery'); },
     apply:() => { submit({command:'save-delivery', ...deliveryDraft}, 'delivery'); },
-    cancel:() => { setDeliveryDraft({...deliverySaved}); setFailure(null); },
+    cancel:() => { setDeliveryDraft({...deliverySaved}); setFailure('delivery'); },
     refresh:() => { submit({command:'refresh-browsers'}, false); },
   } : undefined;
-  return <><AppSettings {...props} preview={false} capture={capture} delivery={delivery} />
-    {!capture && <div className="settings-load-state"><p role={failure ? 'alert' : 'status'}>{failure ? t('web-settings-load-failed') : t('web-settings-loading')}</p>
-      {failure && <button type="button" className="tool-button" onClick={() => { submit({command:'open'}, 'all'); }}>{t('web-retry')}</button>}
-    </div>}
-    <dialog ref={dialog} className="dialog-surface" aria-labelledby="settings-discard-title" onCancel={() => setConfirmClose(false)}>
-      <h2 id="settings-discard-title">{t('settings-discard')}</h2><p>{t('settings-dirty-description')}</p>
+  const loadFailure = failures.load && !pending;
+  const windowFailure = failures.window && <p className="error" role="alert">{t(failures.window)}</p>;
+  return <><AppSettings {...props} preview={false} capture={capture} delivery={delivery} buildLabel={snapshot?.buildLabel}>
+      {!capture && <div className="settings-load-state"><p role={loadFailure ? 'alert' : 'status'}>{loadFailure ? t('web-settings-load-failed') : t('web-settings-loading')}</p>
+        {loadFailure && <button type="button" className="tool-button" onClick={() => { submit({command:'open'}, 'all'); }}>{t('web-retry')}</button>}
+      </div>}
+      {!confirmClose && windowFailure}
+    </AppSettings>
+    <dialog ref={dialog} className="dialog-surface" aria-labelledby="settings-discard-title" aria-describedby="settings-discard-body settings-discard-scopes" onCancel={() => setConfirmClose(false)}>
+      <header className="dialog-heading"><Undo2 aria-hidden="true" data-tone="danger" /><h2 id="settings-discard-title">{t('web-dialog-unsaved-title')}</h2></header>
+      <p id="settings-discard-body">{t('settings-dirty-description')}</p>
+      <ul className="settings-discard-scopes" id="settings-discard-scopes">
+        {dirty && <li>{t('web-profile-scope')}</li>}
+        {deliveryDirty && <li>{t('web-delivery-scope')}</li>}
+      </ul>
+      {confirmClose && windowFailure}
       <div className="dialog-actions"><button type="button" autoFocus className="tool-button" onClick={() => setConfirmClose(false)}>{t('settings-cancel')}</button>
-        <button type="button" className="tool-button danger-button" onClick={close}>{t('settings-discard')}</button></div>
+        <button type="button" className="primary-button destructive" onClick={close}>{t('settings-discard')}</button></div>
     </dialog>
   </>;
 }

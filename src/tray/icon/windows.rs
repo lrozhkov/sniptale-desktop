@@ -9,12 +9,16 @@ use windows::{
         Foundation::{HINSTANCE, HWND},
         System::LibraryLoader::GetModuleHandleW,
         UI::{
+            HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi},
             Shell::{
-                NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIIF_WARNING, NIM_ADD,
-                NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFY_ICON_MESSAGE, NOTIFYICON_VERSION_4,
-                NOTIFYICONDATAW, Shell_NotifyIconW,
+                NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_INFO, NIIF_WARNING,
+                NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFY_ICON_MESSAGE,
+                NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
             },
-            WindowsAndMessaging::{HICON, IDI_APPLICATION, LoadIconW},
+            WindowsAndMessaging::{
+                CreateIconFromResourceEx, DestroyIcon, HICON, IDI_APPLICATION, LR_DEFAULTCOLOR,
+                LoadIconW, SM_CXSMICON, SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW,
+            },
         },
     },
     core::PCWSTR,
@@ -65,6 +69,7 @@ impl WindowsTrayWindow {
 #[derive(Debug)]
 pub(crate) struct WindowsTrayIconImage {
     handle: HICON,
+    owned: bool,
 }
 
 impl WindowsTrayIconImage {
@@ -73,9 +78,69 @@ impl WindowsTrayIconImage {
         if handle.is_invalid() {
             Err(io::Error::other("invalid tray icon handle"))
         } else {
-            Ok(Self { handle })
+            Ok(Self {
+                handle,
+                owned: false,
+            })
         }
     }
+    pub(crate) fn from_frame(
+        sheet: &super::pixels::Sheet,
+        frame: super::motion::Frame,
+    ) -> Option<Self> {
+        let rgba = sheet.render(frame)?;
+        let dib = super::pixels::icon_dib(sheet.size(), &rgba)?;
+        let size = i32::try_from(sheet.size()).ok()?;
+        // SAFETY: all words are initialized and aligned. The byte view covers only this
+        // live Vec, which stays immutable until the synchronous icon creation returns.
+        let bytes = unsafe {
+            std::slice::from_raw_parts(dib.as_ptr().cast::<u8>(), mem::size_of_val(dib.as_slice()))
+        };
+        // SAFETY: this is a bounded RT_ICON DIB with matching dimensions, bit depth and
+        // mask. No shared flag is set. Only this wrapper destroys the returned HICON.
+        let handle = unsafe {
+            CreateIconFromResourceEx(bytes, true, 0x0003_0000, size, size, LR_DEFAULTCOLOR)
+        }
+        .ok()?;
+        Some(Self {
+            handle,
+            owned: true,
+        })
+    }
+}
+
+impl Drop for WindowsTrayIconImage {
+    fn drop(&mut self) {
+        if self.owned {
+            // SAFETY: only non-shared icons created above are owned. The tray thread has
+            // finished all shell calls that reference this image before replacing it.
+            let _ = unsafe { DestroyIcon(self.handle) };
+        }
+    }
+}
+
+pub(crate) fn tray_icon_size() -> usize {
+    // SAFETY: both system queries take scalar parameters and retain no data.
+    let pixels = unsafe { GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem()) };
+    usize::try_from(pixels)
+        .ok()
+        .filter(|n| (1..=256).contains(n))
+        .unwrap_or(16)
+}
+
+pub(crate) fn tray_animation_enabled() -> bool {
+    let mut enabled = windows::core::BOOL::default();
+    // SAFETY: SPI_GETCLIENTAREAANIMATION writes one BOOL into this live stack slot.
+    // The call is synchronous and the zero flags request no change to user settings.
+    let result = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some((&raw mut enabled).cast()),
+            windows::Win32::UI::WindowsAndMessaging::SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS::default(),
+        )
+    };
+    result.is_ok() && enabled.as_bool()
 }
 
 #[derive(Debug)]
@@ -111,12 +176,24 @@ impl WindowsTrayIcon {
         Ok(tray_icon)
     }
 
-    pub(crate) fn show_notice(&self, kind: TrayNoticeKind) -> io::Result<()> {
-        self.notify(NIM_MODIFY, "Sniptale", Some((kind, notice_content(kind))))
+    pub(crate) fn show_notice(
+        &self,
+        kind: TrayNoticeKind,
+        copy: &crate::tray::localization::Localizer,
+        tooltip: &str,
+    ) -> io::Result<()> {
+        self.notify(
+            NIM_MODIFY,
+            tooltip,
+            Some((kind, notice_content(kind, copy))),
+        )
     }
 
     pub(crate) fn update_tooltip(&self, tooltip: &str) -> io::Result<()> {
-        self.notify(NIM_MODIFY, tooltip, None)
+        let mut data = self.notify_data(tooltip, None, &self.icon)?;
+        // Updating the seconds in the tooltip must not reinstall an unchanged minute badge.
+        data.uFlags = NIF_TIP | NIF_SHOWTIP;
+        Self::send(NIM_MODIFY, &data)
     }
 
     pub(crate) fn update_icon(
@@ -163,9 +240,13 @@ impl WindowsTrayIcon {
         icon: &WindowsTrayIconImage,
     ) -> io::Result<()> {
         let data = self.notify_data(tooltip, notice, icon)?;
+        Self::send(message, &data)
+    }
+
+    fn send(message: NOTIFY_ICON_MESSAGE, data: &NOTIFYICONDATAW) -> io::Result<()> {
         // SAFETY: `data` is a fully initialized NOTIFYICONDATAW whose HWND/HICON are validated
         // wrappers owned by the tray adapter caller; Shell_NotifyIconW reads it during the call.
-        if unsafe { Shell_NotifyIconW(message, &raw const data) }.as_bool() {
+        if unsafe { Shell_NotifyIconW(message, data) }.as_bool() {
             Ok(())
         } else {
             Err(io::Error::last_os_error())
@@ -198,7 +279,7 @@ impl WindowsTrayIcon {
             cbSize: cb_size,
             hWnd: self.window.handle,
             uID: self.id,
-            uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
+            uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP,
             uCallbackMessage: self.callback_message,
             hIcon: icon.handle,
             ..NOTIFYICONDATAW::default()
@@ -215,7 +296,7 @@ impl WindowsTrayIcon {
                 | TrayNoticeKind::WaitingForBrowser => NIIF_INFO,
             };
             copy_wide_truncated(notice.title, &mut data.szInfoTitle);
-            copy_wide_truncated(notice.body, &mut data.szInfo);
+            copy_wide_truncated(&notice.body, &mut data.szInfo);
         }
         Ok(data)
     }

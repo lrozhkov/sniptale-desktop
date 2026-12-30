@@ -76,6 +76,16 @@ REQUIRED_CONTRACT_IDS = [
     "AppRecordingEventsChunkMessage",
     "ExtensionRecordingEventsAckMessage",
     "AppRecordingEventsAvailableMessage",
+    "ExtensionRenderRequestMessage",
+    "AppRenderReplyMessage",
+    "AppRecordingSetOfferMessage",
+    "ExtensionRecordingSetRequestMessage",
+    "AppRecordingSetChunkMessage",
+    "ExtensionRecordingSetAckMessage",
+    "ExtensionRecordingSetRejectMessage",
+    "AppRecordingSetWithdrawMessage",
+    "ExtensionRecordingSetHistoryMessage",
+    "AppRecordingSetHistoryMessage",
 ]
 
 REQUIRED_LIMITS = {
@@ -109,9 +119,13 @@ REQUIRED_CASES = [
     "operation-failure",
     "operation-error-catalog",
     "recording-events-keyboard-hold",
+    "render-jobs-v1",
+    "recording-set-v1",
 ]
 
 REQUIRED_COVERAGE_MARKERS = {
+    "recording-set-v1": "src/app/responses/recording_set/tests.rs::expired_leases_cannot_receive_recording_sets",
+    "render-jobs-v1": "src/app/responses/render/tests.rs::render_requests_never_inherit_media_authority",
     "recording-events-keyboard-hold": (
         "src/protocol/tests/recording_events.rs::completed_anonymous_keyboard_holds_match_shared_original_byte_vectors"
     ),

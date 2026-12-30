@@ -27,7 +27,9 @@
     "docs/oss/provenance.md",
     "docs/oss/release.md",
     "docs/architecture/adr/0007-recording-events-blocks.md",
-    "docs/architecture/adr/0008-tauri-presentation-boundary.md"
+    "docs/architecture/adr/0008-tauri-presentation-boundary.md",
+    "docs/architecture/adr/0009-render-job-controls.md",
+    "docs/architecture/adr/0010-background-rendering.md"
   ],
   "repositoryMarkdown": [
     "AGENTS.md",
@@ -59,7 +61,6 @@
     ".agents/skills/impeccable/references/review.md"
   ],
   "legalText": [
-    "LICENSE",
     "NOTICE"
   ],
   "forbiddenFragments": [

@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import re
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, UTC
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
+from . import tool_dependencies, tool_risks
 from .advisories import (
     AdvisoryError,
     Fetch,
@@ -22,6 +24,7 @@ from .advisories import (
     request_json,
 )
 from .repository import ROOT
+from .storage import atomic_write_json
 
 POLICY = ROOT / "tooling/configs/qa/environment-audit.json"
 CATALOG = ROOT / "tooling/configs/qa/tool-versions.json"
@@ -78,9 +81,11 @@ def audit_tool(name: str, version: str, policy: dict[str, Any], fetch: Fetch) ->
             "advisories": [],
         }
     if provider == "cpython":
-        if set(policy) != {"provider"}:
+        if name != "python" or set(policy) != {"provider"}:
             raise AdvisoryError("invalid CPython advisory policy")
-        findings = cpython_query(version, fetch)
+        commit, fingerprints = cpython_query(version, fetch)
+        result.update(sourceCommit=commit, advisorySha256=fingerprints)
+        findings = sorted(fingerprints)
     elif provider == "osv":
         if set(policy) != {"provider", "ecosystem", "package"}:
             raise AdvisoryError("invalid OSV tool policy")
@@ -136,47 +141,113 @@ def audit(catalog: dict[str, Any], policy: dict[str, Any], fetch: Fetch = reques
     }
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT / ".tmp/qa/environment-audit.json")
-    args = parser.parse_args()
+def apply_risk_policy(report: dict[str, Any], catalog: dict[str, Any], *, local: bool) -> None:
+    tools = report["tools"]
+    dependencies = report["dependencies"]
+    other = any(item["advisories"] for item in tools if item["tool"] != "python")
+    other |= any(item["advisories"] for item in dependencies)
+    if other:
+        report["result"] = "fail"
+    registry = decode(tool_risks.REGISTRY.read_bytes())
+    lock = decode(tool_risks.LOCK.read_bytes())
+    entry = tool_risks.registered(registry, catalog, lock)
+    if entry is None:
+        report["toolRiskReview"] = {"status": "none"}
+        return
+    review = {
+        "status": "pending",
+        "decision": entry,
+        "releaseSource": tool_risks.RELEASES,
+    }
+    report["toolRiskReview"] = review
+    tool_risks.check_window(datetime.now(UTC))
+    tool_risks.check_releases(tool_risks.published_releases())
+    tool_risks.check_findings(entry, tools)
+    # A slow response must not carry a decision across its UTC deadline.
+    tool_risks.check_window(datetime.now(UTC))
+    review["status"] = "accepted-for-development" if local else "blocked-for-release"
+    report["result"] = "pass-with-accepted-risks" if local and not other else "fail"
+
+
+def collect(local: bool) -> dict[str, Any]:
+    report: dict[str, Any] = {
+        "schemaVersion": 1,
+        "checkedAt": datetime.now(UTC).isoformat(),
+        "mode": "local-dependencies" if local else "default",
+    }
     try:
         catalog_bytes = CATALOG.read_bytes()
-        report = audit(decode(catalog_bytes), decode(POLICY.read_bytes()))
-        from . import tool_dependencies
-
-        report["dependencies"] = tool_dependencies.audit()
-        if any(item["advisories"] for item in report["dependencies"]):
-            report["result"] = "fail"
+        catalog = decode(catalog_bytes)
         report["catalogSha256"] = hashlib.sha256(catalog_bytes).hexdigest()
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(report, indent=2) + "\n")
-        for item in report["tools"]:
-            state = (
-                "UNCOVERED"
-                if item["coverage"] == "manual-review-required"
-                else "VULNERABLE"
-                if item["advisories"]
-                else "CHECKED"
+        report.update(audit(catalog, decode(POLICY.read_bytes())))
+        report["dependencies"] = tool_dependencies.audit()
+        apply_risk_policy(report, catalog, local=local)
+    except (OSError, ValueError, KeyError, TypeError, HTTPException, AttributeError) as exc:
+        report["result"] = "fail"
+        review = report.setdefault("toolRiskReview", {})
+        review["status"] = "review-required"
+        review["reason"] = str(exc) if isinstance(exc, AdvisoryError) else "Cannot verify the audit inputs or sources."
+    return report
+
+
+def print_report(report: dict[str, Any]) -> None:
+    for item in report.get("tools", []):
+        state = (
+            "UNCOVERED"
+            if item["coverage"] == "manual-review-required"
+            else "VULNERABLE"
+            if item["advisories"]
+            else "CHECKED"
+        )
+        print(f"{state} {item['tool']} {item['version']} " + ",".join(item["advisories"]))
+    for dependency in report.get("dependencies", []):
+        if dependency["advisories"]:
+            print(
+                "VULNERABLE dependency "
+                + dependency["package"]
+                + " "
+                + dependency["version"]
+                + " "
+                + ",".join(dependency["advisories"])
             )
-            print(f"{state} {item['tool']} {item['version']} " + ",".join(item["advisories"]))
-        for dependency in report["dependencies"]:
-            if dependency["advisories"]:
-                print(
-                    "VULNERABLE dependency "
-                    + dependency["package"]
-                    + " "
-                    + dependency["version"]
-                    + " "
-                    + ",".join(dependency["advisories"])
-                )
+    if "dependencies" in report:
         print(f"CHECKED {len(report['dependencies'])} locked checking dependencies")
-        for gap in report["platformGaps"]:
-            print("PLATFORM GAP " + gap)
-        return 0 if report["result"] == "pass" else 1
-    except (AdvisoryError, OSError, ValueError, KeyError, TypeError) as exc:
-        print("FAIL environment audit: " + str(exc), file=sys.stderr)
+    for gap in report.get("platformGaps", []):
+        print("PLATFORM GAP " + gap)
+    review = report["toolRiskReview"]
+    if "decision" in review:
+        entry = review["decision"]
+        ids = ",".join(sorted(entry["advisorySha256"]))
+        print(f"REGISTERED python {entry['version']} {ids} {review['status']} review due {entry['reviewBy']} 00:00 UTC")
+    if "reason" in review:
+        print("FAIL environment audit: " + review["reason"], file=sys.stderr)
+    elif report["result"] == "fail":
+        print("ACTION Resolve the blocking advisories and run the strict audit.", file=sys.stderr)
+    print(f"Environment audit {report['mode']} {report['result']}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--local-dependencies", action="store_true")
+    args = parser.parse_args()
+    report = collect(args.local_dependencies)
+    print_report(report)
+    try:
+        if args.output is None:
+            filename = "environment-audit-local.json" if args.local_dependencies else "environment-audit.json"
+            atomic_write_json(ROOT / ".tmp/qa" / filename, report)
+        else:
+            # Keep the permissions of a caller-supplied output directory.
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
+                staged = Path(temp) / "report.json"
+                atomic_write_json(staged, report)
+                staged.replace(args.output)
+    except OSError:
+        print("FAIL cannot write the environment audit report", file=sys.stderr)
         return 1
+    return 0 if report["result"] in {"pass", "pass-with-accepted-risks"} else 1
 
 
 if __name__ == "__main__":
